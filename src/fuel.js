@@ -349,6 +349,10 @@ export function startClaimLoop(log = console) {
       const waiting = await pendingFeesSol(connection, signer.publicKey);
       ledger.pendingSol = waiting;
       ledger.lastCheckAt = new Date().toISOString();
+      if (ledger.lastError) {
+        ledger.lastError = null; // the vault read worked, so any old error is stale
+        saveLedger();
+      }
       if (waiting < config.minClaimSol || Date.now() - lastPortalCall < PUMPPORTAL_MIN_GAP_MS) {
         say(log.log, "watching for fees…");
         delay = base;
