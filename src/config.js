@@ -45,6 +45,7 @@ export const config = {
   // Leave FUEL_WALLET empty to turn fuel off (then only DAILY_REPLY_CAP applies).
   // The private key is read only inside src/fuel.js, never stored here.
   fuelWallet: (process.env.FUEL_WALLET ?? "").trim(),
+  feeShareMint: (process.env.FEE_SHARE_MINT ?? "").trim(), // coin whose pump.fun fee sharing pays FUEL_WALLET
   solanaRpc: process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com",
   solPerReply: num(process.env.SOL_PER_REPLY, 0.01),
   baseReplies: Math.max(0, Math.floor(num(process.env.BASE_REPLIES, 10))), // free replies before fees are needed

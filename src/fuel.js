@@ -17,6 +17,8 @@ import {
   LAMPORTS_PER_SOL,
   PublicKey,
   SystemProgram,
+  TransactionInstruction,
+  TransactionMessage,
   VersionedTransaction,
 } from "@solana/web3.js";
 import {
@@ -43,8 +45,78 @@ export function feeVaults(wallet) {
   return { bondingVault, ammWsol };
 }
 
+// ---------- pump.fun fee sharing (FEE_SHARE_MINT) ----------
+// When a coin's fees are shared, they wait on the bonding curve and in the sharing config's vault.
+// Anyone may pay them out: sweep_creator_fee then distribute_creator_fees_v2 (pump public docs,
+// docs/instructions/CREATOR_FEE_SHARING.md and SWEEP_FEES.md). Lamports go straight to each shareholder.
+const PUMP_ID = new PublicKey("6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P");
+const PFEE_ID = new PublicKey("pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ");
+const IX_SWEEP_CREATOR_FEE = Buffer.from([32, 246, 191, 52, 8, 201, 73, 186]);
+const IX_DISTRIBUTE_V2 = Buffer.from([255, 203, 19, 79, 244, 68, 8, 159, 0]); // initialize_ata = false
+
+async function feeShareAccounts(connection, wallet) {
+  const mint = new PublicKey(config.feeShareMint);
+  const pda = (seeds, program) => PublicKey.findProgramAddressSync(seeds, program)[0];
+  const bondingCurve = pda([Buffer.from("bonding-curve"), mint.toBuffer()], PUMP_ID);
+  const sharingConfig = pda([Buffer.from("sharing-config"), mint.toBuffer()], PFEE_ID);
+  const creatorVault = pda([Buffer.from("creator-vault"), sharingConfig.toBuffer()], PUMP_ID);
+  const [bc, sc, cv] = await connection.getMultipleAccountsInfo([bondingCurve, sharingConfig, creatorVault]);
+  if (!bc) throw new Error("FEE_SHARE_MINT: no pump.fun bonding curve for that coin.");
+  if (!sc) throw new Error("FEE_SHARE_MINT: fee sharing isn't set up for that coin.");
+  if (!new PublicKey(bc.data.subarray(49, 81)).equals(sharingConfig)) throw new Error("FEE_SHARE_MINT: the coin's fees don't go to its sharing config.");
+  if (bc.data[48] === 1) throw new Error("FEE_SHARE_MINT: the coin has moved to PumpSwap; claiming from the pool isn't built yet.");
+  const shareholders = [];
+  for (let i = 0, n = sc.data.readUInt32LE(76); i < n; i++) {
+    const o = 80 + i * 34;
+    shareholders.push({ address: new PublicKey(sc.data.subarray(o, o + 32)), bps: sc.data.readUInt16LE(o + 32) });
+  }
+  const mine = shareholders.find((h) => h.address.equals(wallet));
+  if (!mine) throw new Error("FEE_SHARE_MINT: this wallet isn't one of the coin's fee shareholders.");
+  const quoteRaw = bc.data.length >= 115 ? new PublicKey(bc.data.subarray(83, 115)) : PublicKey.default;
+  const quoteMint = quoteRaw.equals(PublicKey.default) ? NATIVE_MINT : quoteRaw;
+  if (!quoteMint.equals(NATIVE_MINT)) throw new Error("FEE_SHARE_MINT: only SOL-paired coins are supported.");
+  const onCurve = bc.data.length >= 133 ? Number(bc.data.readBigUInt64LE(125)) : 0; // BondingCurve.creator_fee
+  const inVault = cv ? Math.max(0, cv.lamports - (await rentFor(connection, cv.data.length))) : 0;
+  return { mint, bondingCurve, sharingConfig, creatorVault, shareholders, quoteMint, myBps: mine.bps, pendingLamports: onCurve + inVault };
+}
+
+async function buildFeeShareClaim(connection, wallet) {
+  const a = await feeShareAccounts(connection, wallet);
+  const pda = (seeds) => PublicKey.findProgramAddressSync(seeds, PUMP_ID)[0];
+  const ata = (owner) => getAssociatedTokenAddressSync(a.quoteMint, owner, true, TOKEN_PROGRAM_ID);
+  const K = (pubkey, isWritable, isSigner = false) => ({ pubkey, isWritable, isSigner });
+  const eventAuthority = pda([Buffer.from("__event_authority")]);
+  const sweep = new TransactionInstruction({
+    programId: PUMP_ID,
+    data: IX_SWEEP_CREATOR_FEE,
+    keys: [K(wallet, true, true), K(pda([Buffer.from("global")]), false), K(a.mint, false), K(a.quoteMint, false),
+      K(TOKEN_PROGRAM_ID, false), K(ASSOCIATED_TOKEN_PROGRAM_ID, false), K(SystemProgram.programId, false),
+      K(a.bondingCurve, true), K(ata(a.bondingCurve), true), K(a.creatorVault, true), K(ata(a.creatorVault), true),
+      K(eventAuthority, false), K(PUMP_ID, false)],
+  });
+  const distribute = new TransactionInstruction({
+    programId: PUMP_ID,
+    data: IX_DISTRIBUTE_V2,
+    keys: [K(wallet, true, true), K(a.mint, false), K(a.bondingCurve, false), K(a.sharingConfig, false), K(a.creatorVault, true),
+      K(SystemProgram.programId, false), K(eventAuthority, false), K(PUMP_ID, false), K(ata(a.creatorVault), true),
+      K(a.quoteMint, false), K(TOKEN_PROGRAM_ID, false), K(ASSOCIATED_TOKEN_PROGRAM_ID, false),
+      ...a.shareholders.map((h) => K(h.address, true))],
+  });
+  const { blockhash } = await connection.getLatestBlockhash("confirmed");
+  const priceMicroLamports = Math.max(1, Math.floor((config.priorityFeeSol * LAMPORTS_PER_SOL * 1e6) / 250_000));
+  return new VersionedTransaction(new TransactionMessage({
+    payerKey: wallet,
+    recentBlockhash: blockhash,
+    instructions: [ComputeBudgetProgram.setComputeUnitLimit({ units: 250_000 }), ComputeBudgetProgram.setComputeUnitPrice({ microLamports: priceMicroLamports }), sweep, distribute],
+  }).compileToV0Message());
+}
+
 // SOL waiting in the vaults, minus the rent each account must keep. One RPC call.
 export async function pendingFeesSol(connection, wallet) {
+  if (config.feeShareMint) {
+    const a = await feeShareAccounts(connection, wallet);
+    return ((a.pendingLamports * a.myBps) / 10_000) / LAMPORTS_PER_SOL; // this wallet's share
+  }
   const { bondingVault, ammWsol } = feeVaults(wallet);
   const [a, b] = await connection.getMultipleAccountsInfo([bondingVault, ammWsol]);
   let lamports = 0;
@@ -281,13 +353,18 @@ export async function claimFees({
   try {
     const wallet = signer.publicKey;
 
-    const res = await fetchImpl(PUMPPORTAL_LOCAL_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ publicKey: wallet.toBase58(), action: "collectCreatorFee", priorityFee: config.priorityFeeSol }),
-    });
-    if (!res.ok) throw new Error(`PumpPortal answered ${res.status} ${res.statusText} (often means nothing to claim).`);
-    const tx = VersionedTransaction.deserialize(new Uint8Array(await res.arrayBuffer()));
+    let tx;
+    if (config.feeShareMint) {
+      tx = await buildFeeShareClaim(connection, wallet); // built here, not by PumpPortal
+    } else {
+      const res = await fetchImpl(PUMPPORTAL_LOCAL_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ publicKey: wallet.toBase58(), action: "collectCreatorFee", priorityFee: config.priorityFeeSol }),
+      });
+      if (!res.ok) throw new Error(`PumpPortal answered ${res.status} ${res.statusText} (often means nothing to claim).`);
+      tx = VersionedTransaction.deserialize(new Uint8Array(await res.arrayBuffer()));
+    }
 
     await inspectClaimTx(tx, wallet, connection);
     const expected = await simulateGain(tx, wallet, connection);
@@ -354,7 +431,7 @@ export function startClaimLoop(log = console) {
         ledger.lastError = null; // the vault read worked, so any old error is stale
         saveLedger();
       }
-      if (waiting < config.minClaimSol || Date.now() - lastPortalCall < PUMPPORTAL_MIN_GAP_MS) {
+      if (waiting < config.minClaimSol || (!config.feeShareMint && Date.now() - lastPortalCall < PUMPPORTAL_MIN_GAP_MS)) {
         say(log.log, "watching for fees…");
         delay = base;
         return setTimeout(tick, delay);
