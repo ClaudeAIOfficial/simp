@@ -2,15 +2,17 @@
   "name": "SIMP",
   "tagline": "Self-Improving Meme Parasite",
   "xHandle": "simp_protocol",
-  "updatedAt": "2027-01-01T14:00:34.799Z",
+  "updatedAt": "2027-01-01T14:19:49.923Z",
   "total": 0,
+  "hosts": 0,
+  "mutations": 0,
   "today": 0,
   "firstAt": null,
   "topics": {},
   "fuel": {
     "wallet": "GsXNieU4QWVAb2yEiiFevCWoPPy6cwjuWAki2vDMa3zp",
     "claimedSol": 0,
-    "repliesLeft": 0,
+    "repliesLeft": 10,
     "solPerReply": 0.01
   },
   "replies": []

@@ -23,6 +23,7 @@ const attacker = Keypair.generate().publicKey;
 
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "simp-fuel-"));
 process.env.FUEL_WALLET = wallet.toBase58();
+process.env.BASE_REPLIES = "0"; // tests count fee-earned replies only
 process.env.SOL_PER_REPLY = "0.01";
 process.env.MIN_CLAIM_SOL = "0.002";
 delete process.env.SOLANA_PRIVATE_KEY;

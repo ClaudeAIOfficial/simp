@@ -47,6 +47,7 @@ export const config = {
   fuelWallet: (process.env.FUEL_WALLET ?? "").trim(),
   solanaRpc: process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com",
   solPerReply: num(process.env.SOL_PER_REPLY, 0.01),
+  baseReplies: Math.max(0, Math.floor(num(process.env.BASE_REPLIES, 10))), // free replies before fees are needed
   claimEverySeconds: num(process.env.CLAIM_EVERY_SECONDS, 1), // 0 = only when you press "Claim now"
   minClaimSol: num(process.env.MIN_CLAIM_SOL, 0.002), // don't pay network fees to claim dust
   priorityFeeSol: num(process.env.CLAIM_PRIORITY_FEE_SOL, 0.000001),

@@ -96,7 +96,8 @@ export const fuelEnabled = () => Boolean(config.fuelWallet);
 
 export function fuelStatus() {
   const claimedSol = ledger.claims.reduce((sum, c) => sum + c.sol, 0);
-  const earned = Math.floor(claimedSol / config.solPerReply + 1e-9);
+  // BASE_REPLIES are free; every SOL_PER_REPLY of claimed fees adds one more on top.
+  const earned = config.baseReplies + Math.floor(claimedSol / config.solPerReply + 1e-9);
   let canClaim = false;
   let keyProblem = null;
   try {
