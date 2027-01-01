@@ -154,3 +154,20 @@ test("approvals use fuel and stop at zero", () => {
   fuel.useFuel(-1); // a reply that wasn't posted gives its fuel back
   assert.equal(fuel.hasFuel(), true);
 });
+
+test("pending fees are read from the on-chain vaults, minus rent", async () => {
+  const { pendingFeesSol, feeVaults } = await import("../src/fuel.js");
+  const { Keypair } = await import("@solana/web3.js");
+  const w = Keypair.generate().publicKey;
+  const v = feeVaults(w);
+  const wsol = Buffer.alloc(165);
+  wsol.writeBigUInt64LE(30_000_000n, 64); // 0.03 WSOL waiting in the AMM vault
+  const conn = {
+    getMultipleAccountsInfo: async (keys) => {
+      assert.ok(keys[0].equals(v.bondingVault) && keys[1].equals(v.ammWsol));
+      return [{ lamports: 20_890_880, data: Buffer.alloc(0) }, { lamports: 2_039_280, data: wsol }];
+    },
+    getMinimumBalanceForRentExemption: async () => 890_880,
+  };
+  assert.equal(await pendingFeesSol(conn, w), 0.05);
+});

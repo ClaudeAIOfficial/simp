@@ -22,6 +22,7 @@ import {
 import {
   ASSOCIATED_TOKEN_PROGRAM_ID,
   NATIVE_MINT,
+  getAssociatedTokenAddressSync,
   TOKEN_2022_PROGRAM_ID,
   TOKEN_PROGRAM_ID,
 } from "@solana/spl-token";
@@ -29,6 +30,33 @@ import { config } from "./config.js";
 import { dataDir } from "./store.js";
 
 const PUMPPORTAL_LOCAL_URL = "https://pumpportal.fun/api/trade-local";
+const PUMPPORTAL_MIN_GAP_MS = 13_000; // PumpPortal allows 5 collectCreatorFee requests a minute
+
+// Where unclaimed creator fees sit on-chain, so we can watch them every second for free
+// (verified against a real PumpPortal claim for this wallet).
+export function feeVaults(wallet) {
+  const pump = new PublicKey("6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P");
+  const amm = new PublicKey("pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA");
+  const [bondingVault] = PublicKey.findProgramAddressSync([Buffer.from("creator-vault"), wallet.toBuffer()], pump);
+  const [ammAuthority] = PublicKey.findProgramAddressSync([Buffer.from("creator_vault"), wallet.toBuffer()], amm);
+  const ammWsol = getAssociatedTokenAddressSync(NATIVE_MINT, ammAuthority, true);
+  return { bondingVault, ammWsol };
+}
+
+// SOL waiting in the vaults, minus the rent each account must keep. One RPC call.
+export async function pendingFeesSol(connection, wallet) {
+  const { bondingVault, ammWsol } = feeVaults(wallet);
+  const [a, b] = await connection.getMultipleAccountsInfo([bondingVault, ammWsol]);
+  let lamports = 0;
+  if (a) lamports += Math.max(0, a.lamports - (await rentFor(connection, a.data.length)));
+  if (b && b.data.length >= 72) lamports += Number(b.data.readBigUInt64LE(64)); // token amount of the WSOL account
+  return lamports / LAMPORTS_PER_SOL;
+}
+const rentCache = new Map();
+async function rentFor(connection, size) {
+  if (!rentCache.has(size)) rentCache.set(size, await connection.getMinimumBalanceForRentExemption(size));
+  return rentCache.get(size);
+}
 
 // Pump program (bonding curve), PumpSwap AMM, Pump Fees. If PumpPortal's transaction uses a
 // program not listed here, the claim is refused and the program ID is shown, so you can
@@ -89,6 +117,7 @@ export function fuelStatus() {
     left: Math.max(0, earned - ledger.used),
     claims: ledger.claims.slice(-10).reverse(),
     lastCheckAt: ledger.lastCheckAt,
+    pendingSol: ledger.pendingSol ?? null,
     lastError: ledger.lastError,
     claimEverySeconds: config.claimEverySeconds,
   };
@@ -311,9 +340,22 @@ export function startClaimLoop(log = console) {
     if (msg !== lastMessage) fn(`Fuel: ${msg}`); // don't repeat the same line every second
     lastMessage = msg;
   };
+  const connection = new Connection(config.solanaRpc, "confirmed");
+  let lastPortalCall = 0;
   const tick = async () => {
     try {
-      const r = await claimFees({ signer });
+      // Every second: read the fee vaults (free). Only ask PumpPortal when fees are waiting,
+      // and never more than its limit of 5 times a minute.
+      const waiting = await pendingFeesSol(connection, signer.publicKey);
+      ledger.pendingSol = waiting;
+      ledger.lastCheckAt = new Date().toISOString();
+      if (waiting < config.minClaimSol || Date.now() - lastPortalCall < PUMPPORTAL_MIN_GAP_MS) {
+        say(log.log, "watching for fees…");
+        delay = base;
+        return setTimeout(tick, delay);
+      }
+      lastPortalCall = Date.now();
+      const r = await claimFees({ signer, connection });
       if (r.claimed) say(log.log, `claimed ${r.claimed.toFixed(6)} SOL (https://solscan.io/tx/${r.signature})`);
       else say(log.log, "watching for fees…");
       delay = base;
