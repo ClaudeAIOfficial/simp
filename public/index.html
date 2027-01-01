@@ -117,13 +117,16 @@ async function load() {
     <span>X reads <b>${t.postReads}</b>/${t.readBudget}</span>
     <span>est. X cost <b>$${t.estCost.toFixed(2)}</b></span>
     <span>topics <b>${esc(s.queries.join(", "))}</b></span>
-    ${s.fuel.enabled ? `<span>fuel <b>${s.fuel.left}</b> replies left · ${s.fuel.claimedSol} SOL claimed</span>` : ""}`;
+    ${s.fuel.enabled ? `<span>fuel <b>${s.fuel.left}</b> replies left · ${s.fuel.claimedSol} SOL claimed</span>` : ""}
+    ${s.autopilot?.running ? `<span>autopilot <b>on</b> @${s.autopilot.account} · ${s.autopilot.repliesToday} tag replies · ${s.autopilot.postsToday} posts today</span>` : `<span>autopilot <b>off</b></span>`}`;
   $("claim").hidden = !s.fuel.enabled;
   $("claim").disabled = !s.fuel.canClaim;
   const notes = [];
   if (s.demo) notes.push("Demo mode: sample posts, no X API calls. Add X_BEARER_TOKEN to .env to search for real posts.");
   if (s.drafter === "mock") notes.push("Mock drafter: canned replies, no Claude calls. Remove DRAFTER=mock to use Claude.");
   if (s.fuel.enabled && s.fuel.keyProblem) notes.push(`Fuel: ${s.fuel.keyProblem}`);
+  if (s.autopilot?.lastError) notes.push(`Autopilot: ${s.autopilot.lastError}`);
+  if (s.autopilot && !s.autopilot.enabled && s.autopilot.missingKeys.length) notes.push(`Autopilot is off: add X_API_KEY, X_API_SECRET, X_ACCESS_TOKEN and X_ACCESS_SECRET to .env (X app set to Read and write), then restart.`);
   if (s.fuel.enabled && s.fuel.lastError) notes.push(`Last fee claim failed: ${s.fuel.lastError}`);
   if (s.fuel.enabled && s.fuel.left === 0) notes.push(`Out of fuel. Each ${s.fuel.solPerReply} SOL of claimed creator fees unlocks one reply.`);
   $("notices").innerHTML = notes.map((n) => `<div class="notice">${esc(n)}</div>`).join("");

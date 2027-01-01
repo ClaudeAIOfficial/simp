@@ -7,6 +7,7 @@ import { findPosts, draftOne } from "./finder.js";
 import { postUrl, replyIntentUrl } from "./x.js";
 import { writeFeed } from "./site-feed.js";
 import { claimFees, fuelStatus, hasFuel, startClaimLoop, useFuel } from "./fuel.js";
+import { autopilotStatus, startAutopilot } from "./autopilot.js";
 
 const app = express();
 app.use(express.json());
@@ -43,6 +44,7 @@ app.get("/api/state", (req, res) => {
     },
     queries: config.demo ? ["demo data"] : config.searchQueries,
     fuel: fuelStatus(),
+    autopilot: autopilotStatus(),
     log: store.readAudit(20),
   });
 });
@@ -150,6 +152,7 @@ app.listen(config.port, config.host, () => {
 });
 
 startClaimLoop();
+startAutopilot({ onPosted: () => { writeFeed(); publishFeed(); } });
 
 // Start with a big batch so the queue is full right away, then search less often.
 // Every search still counts against MAX_POST_READS_PER_DAY, and every reply still waits for your approval.

@@ -91,3 +91,54 @@ export function readAudit(limit = 50) {
     .map((l) => JSON.parse(l))
     .reverse();
 }
+
+// ---------- Autopilot (replies to people who tagged the account, and its own posts) ----------
+
+export function autopilotState() {
+  db.autopilot ??= { sinceId: null, repliedIds: [], recentPosts: [], lastPostAt: null, days: {} };
+  return db.autopilot; // live object
+}
+
+export function updateAutopilot(changes) {
+  Object.assign(autopilotState(), changes);
+  save();
+}
+
+export function autopilotDay() {
+  const s = autopilotState();
+  s.days[todayKey()] ??= { replies: 0, posts: 0, perAuthor: {} };
+  return s.days[todayKey()];
+}
+
+export function recordAutoReply(mention, reply, replyId) {
+  const s = autopilotState();
+  const day = autopilotDay();
+  const now = new Date().toISOString();
+  db.posts[mention.id] = {
+    id: mention.id,
+    text: mention.text,
+    author: mention.author,
+    likes: 0,
+    query: "tagged",
+    source: "mention",
+    status: "posted",
+    draft: reply,
+    finalText: reply,
+    replyId,
+    foundAt: now,
+    updatedAt: now,
+  };
+  s.repliedIds = [...s.repliedIds, mention.id].slice(-5000);
+  day.replies++;
+  day.perAuthor[mention.authorId] = (day.perAuthor[mention.authorId] ?? 0) + 1;
+  save();
+}
+
+export function recordTimelinePost(text, id) {
+  const s = autopilotState();
+  s.recentPosts = [...s.recentPosts, text].slice(-30);
+  s.lastPostAt = new Date().toISOString();
+  s.lastPostId = id;
+  autopilotDay().posts++;
+  save();
+}

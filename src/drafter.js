@@ -21,9 +21,17 @@ const DRAFT_SCHEMA = {
 
 let client;
 
-export async function draftReply(post) {
-  if (config.drafter === "mock") return mockDraft(post);
-  if (config.drafter === "libertai") return libertaiDraft(post);
+export const draftReply = (post) => draftWith(userPrompt(post), post);
+
+// Someone tagged or replied to the account: they asked for it, so the reply goes out automatically.
+export const draftMentionReply = (mention) => draftWith(mentionPrompt(mention), mention);
+
+// An original post for the account's own timeline. "reply" holds the post text.
+export const draftTimelinePost = (context) => draftWith(timelinePrompt(context), { id: String(Date.now()), text: "" });
+
+async function draftWith(userContent, mockInput) {
+  if (config.drafter === "mock") return mockDraft(mockInput);
+  if (config.drafter === "libertai") return libertaiDraft(userContent);
 
   client ??= new Anthropic(); // ANTHROPIC_API_KEY or an `ant auth login` sign-in
   const response = await client.beta.messages.create({
@@ -39,7 +47,7 @@ export async function draftReply(post) {
     messages: [
       {
         role: "user",
-        content: `Post by @${post.author.username} (${post.likes} likes):\n<post>\n${post.text}\n</post>\n\nDraft ${config.projectName}'s reply, or skip it.`,
+        content: userContent,
       },
     ],
   });
@@ -62,6 +70,21 @@ export async function draftReply(post) {
 
 const userPrompt = (post) =>
   `Post by @${post.author.username} (${post.likes} likes):\n<post>\n${post.text}\n</post>\n\nDraft ${config.projectName}'s reply, or skip it.`;
+
+const mentionPrompt = (m) =>
+  (m.parent
+    ? `@${m.parent.author} wrote this post:\n<post>\n${m.parent.text}\n</post>\n\n`
+    : "") +
+  `@${m.author.username} tagged ${config.projectName} ${m.parent ? "under it" : ""}:\n<post>\n${m.text}\n</post>\n\n` +
+  `Reply to @${m.author.username}, who asked for you. If they tagged you under someone else's post, "infect" that post: react to it in character. Or skip it.`;
+
+const timelinePrompt = (c) =>
+  `Write one original post for ${config.projectName}'s own X timeline (not a reply). Put the post text in "reply".\n` +
+  `Live stats you may use (true numbers, don't change them): ${c.hosts} hosts infected, ${c.replies} replies so far` +
+  (c.claimedSol ? `, ${c.claimedSol} SOL of fees eaten` : "") + `.\n` +
+  (c.topics.length ? `Topics it fed on lately: ${c.topics.join(", ")}.\n` : "") +
+  (c.recent.length ? `Don't repeat these recent posts:\n${c.recent.map((t) => "- " + t).join("\n")}\n` : "") +
+  `Ideas: a lab report, a mutation note, a creepy-funny observation about humans online, a status update on the infection. Under 240 characters. Set skip to false.`;
 
 let libertaiModel = config.libertaiModel;
 
@@ -86,7 +109,7 @@ export function parseDraftJson(text) {
   return { skip: Boolean(draft.skip), reason: String(draft.reason ?? ""), reply: String(draft.reply ?? "").trim() };
 }
 
-async function libertaiDraft(post) {
+async function libertaiDraft(userContent) {
   if (!libertaiModel) {
     // No model picked: use the first text model LibertAI lists (skip image, embedding and thinking models).
     const list = await libertaiFetch("/models");
@@ -104,7 +127,7 @@ async function libertaiDraft(post) {
         role: "system",
         content: `${persona()}\n\nAnswer with only a JSON object, no other text: {"skip": boolean, "reason": string, "reply": string}`,
       },
-      { role: "user", content: userPrompt(post) },
+      { role: "user", content: userContent },
     ],
   });
   const text = body.choices?.[0]?.message?.content ?? "";

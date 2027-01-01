@@ -74,6 +74,15 @@ A claim is only signed when the dry run shows the wallet gaining at least `MIN_C
 
 Run the offline claimer tests (no real transactions): `npm test`
 
+## Autopilot: tags and its own posts
+
+With `X_API_KEY`, `X_API_SECRET`, `X_ACCESS_TOKEN` and `X_ACCESS_SECRET` in `.env` (X app set to **Read and write**), the panel also:
+
+- **Replies automatically when someone tags the account or replies to it.** If they tag it under someone else's post, it reacts to that post, and the reply goes to the person who tagged it. Each reply shows on the public site as a new host. On its first run it only notes where it is, so it doesn't answer old tags.
+- **Posts on its own timeline** every `AUTO_POST_EVERY_MINUTES` (lab reports, infection updates) using the real stats.
+
+It never replies automatically to anyone who didn't engage with the account. Those replies still go through the approval queue. Limits: `MENTION_REPLIES_PER_DAY`, `MENTION_REPLIES_PER_AUTHOR_PER_DAY`, `AUTO_POSTS_PER_DAY`. Everything it posts is in `data/audit.log`. If X rejects the keys, it pauses for 10 minutes and the panel shows why.
+
 ## Rules to follow on X
 
 - Label the account as automated in X settings (Account information > Automation).

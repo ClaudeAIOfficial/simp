@@ -30,6 +30,21 @@ export const config = {
   findEveryMinutes: num(process.env.FIND_EVERY_MINUTES, 30), // then a smaller search this often; 0 = only the button
   draftConcurrency: clamp(num(process.env.DRAFT_CONCURRENCY, 4), 1, 16), // drafts written at the same time
 
+  // Autopilot: the account's own posts and replies to people who tag it. Needs all four user keys
+  // (X app set to "Read and write"). AUTOPILOT=0 turns it off.
+  xUserKeys: {
+    apiKey: process.env.X_API_KEY ?? "",
+    apiSecret: process.env.X_API_SECRET ?? "",
+    accessToken: process.env.X_ACCESS_TOKEN ?? "",
+    accessSecret: process.env.X_ACCESS_SECRET ?? "",
+  },
+  autopilotOff: process.env.AUTOPILOT === "0",
+  mentionPollSeconds: Math.max(15, num(process.env.MENTION_POLL_SECONDS, 60)),
+  mentionRepliesPerDay: num(process.env.MENTION_REPLIES_PER_DAY, 100),
+  perAuthorPerDay: num(process.env.MENTION_REPLIES_PER_AUTHOR_PER_DAY, 3), // stops reply loops with other bots
+  autoPostEveryMinutes: num(process.env.AUTO_POST_EVERY_MINUTES, 180), // own timeline posts; 0 = off
+  autoPostsPerDay: num(process.env.AUTO_POSTS_PER_DAY, 8),
+
   // Human approval limits
   dailyReplyCap: num(process.env.DAILY_REPLY_CAP, 30),
 
