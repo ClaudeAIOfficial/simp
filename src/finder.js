@@ -12,7 +12,7 @@ function demoSearch() {
   return { posts, userCount: posts.length };
 }
 
-export async function findPosts() {
+export async function findPosts({ perSearch = config.postsPerSearch } = {}) {
   if (running) return { added: 0, note: "A search is already running." };
   running = true;
   try {
@@ -27,7 +27,7 @@ export async function findPosts() {
       }
       const { posts, userCount } = config.demo
         ? demoSearch()
-        : await searchRecent(query, Math.min(config.postsPerSearch, budgetLeft));
+        : await searchRecent(query, Math.max(10, Math.min(perSearch, budgetLeft)));
       if (!config.demo) store.addReads(posts.length, userCount);
 
       for (const post of posts) {
@@ -48,10 +48,13 @@ export async function findPosts() {
   }
 }
 
+// Drafts queued posts a few at a time, so a big batch fills the queue quickly.
 export async function draftPending() {
-  for (const post of store.listPosts(["drafting"])) {
-    await draftOne(post.id);
-  }
+  const queue = store.listPosts(["drafting"]).map((p) => p.id);
+  const worker = async () => {
+    while (queue.length) await draftOne(queue.shift());
+  };
+  await Promise.all(Array.from({ length: Math.min(config.draftConcurrency, queue.length) }, worker));
 }
 
 export async function draftOne(id) {

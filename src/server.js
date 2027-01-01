@@ -133,6 +133,16 @@ app.listen(config.port, config.host, () => {
 
 startClaimLoop();
 
+// Start with a big batch so the queue is full right away, then search less often.
+// Every search still counts against MAX_POST_READS_PER_DAY, and every reply still waits for your approval.
+const logFind = (label) => (r) =>
+  console.log(`${label}: ${r.added ?? 0} new posts queued${r.skippedByFilter ? `, ${r.skippedByFilter} filtered out` : ""}${r.note ? ` (${r.note})` : ""}.`);
+if (config.startupPostsPerSearch > 0) {
+  setTimeout(() => {
+    console.log(`Startup batch: searching up to ${config.startupPostsPerSearch} posts per topic…`);
+    findPosts({ perSearch: config.startupPostsPerSearch }).then(logFind("Startup batch")).catch((e) => console.error("Startup batch failed:", e.message));
+  }, 2000);
+}
 if (config.findEveryMinutes > 0) {
-  setInterval(() => findPosts().catch((e) => console.error("Scheduled find failed:", e.message)), config.findEveryMinutes * 60_000);
+  setInterval(() => findPosts().then(logFind("Scheduled search")).catch((e) => console.error("Scheduled search failed:", e.message)), config.findEveryMinutes * 60_000);
 }

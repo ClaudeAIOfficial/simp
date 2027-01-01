@@ -26,7 +26,9 @@ export const config = {
   postsPerSearch: clamp(num(process.env.POSTS_PER_SEARCH, 20), 10, 100),
   maxReadsPerDay: num(process.env.MAX_POST_READS_PER_DAY, 300),
   minLikes: num(process.env.MIN_LIKES, 20),
-  findEveryMinutes: num(process.env.FIND_EVERY_MINUTES, 0), // 0 = only when you press "Find posts"
+  startupPostsPerSearch: clamp(num(process.env.STARTUP_POSTS_PER_SEARCH, 100), 0, 100), // big first batch when the panel starts; 0 = off
+  findEveryMinutes: num(process.env.FIND_EVERY_MINUTES, 30), // then a smaller search this often; 0 = only the button
+  draftConcurrency: clamp(num(process.env.DRAFT_CONCURRENCY, 4), 1, 16), // drafts written at the same time
 
   // Human approval limits
   dailyReplyCap: num(process.env.DAILY_REPLY_CAP, 30),

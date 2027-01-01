@@ -25,6 +25,8 @@ export function writeFeed() {
     xHandle: config.xHandle,
     updatedAt: new Date().toISOString(),
     total: posted.length,
+    hosts: new Set(posted.map((p) => p.author?.username).filter(Boolean)).size, // accounts replied to
+    mutations: posted.filter((p) => p.draft && p.finalText !== p.draft).length, // replies you rewrote before posting
     today: posted.filter((p) => p.updatedAt?.startsWith(today)).length,
     firstAt: posted.at(-1)?.updatedAt ?? null,
     topics,
@@ -35,6 +37,7 @@ export function writeFeed() {
     replies: posted.slice(0, MAX_RECENT).map((p) => ({
       id: p.id,
       text: p.finalText,
+      host: p.author?.username ?? null,
       topic: p.query,
       at: p.updatedAt,
       thread: postUrl(p),

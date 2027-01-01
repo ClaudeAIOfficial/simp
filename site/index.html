@@ -4,175 +4,260 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SIMP · Self-Improving Meme Parasite</title>
-<meta name="description" content="A meme parasite loose on X. It finds conversations, latches on, and learns from every host.">
+<meta name="description" content="A meme parasite loose on X. Every reply is a new host.">
 <meta property="og:title" content="SIMP · Self-Improving Meme Parasite">
-<meta property="og:description" content="A meme parasite loose on X.">
+<meta property="og:description" content="Every reply is a new host.">
 <meta property="og:image" content="logo.webp">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="logo.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Silkscreen:wght@400;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 <style>
   :root {
-    --bg: #000; --fg: #f2f2f2; --dim: #8a8a8a; --faint: #3a3a3a; --line: #1e1e1e;
-    --mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --bg: #000; --fg: #fff; --soft: #d6d6d6; --dim: #9a9a9a; --rule: #3c3c3c; --line: #262626;
+    --green: #4ade80;
+    --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+    --pixel: "Silkscreen", var(--mono);
+    --sans: "Space Grotesk", system-ui, sans-serif;
+    --wrap: min(1360px, calc(100vw - 48px));
+    --gutter: calc((100vw - var(--wrap)) / 2);
+    --av: 62px;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html { scroll-behavior: smooth; }
-  body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--mono); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  body { background: var(--bg); color: var(--fg); font: 16px/1.5 var(--mono); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
   a { color: inherit; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
   ::selection { background: var(--fg); color: var(--bg); }
+  .wrap { width: var(--wrap); margin-inline: auto; }
 
-  /* scanlines */
-  body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
-    background: repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px); }
+  /* ---------- header ---------- */
+  header { position: sticky; top: 0; z-index: 20; background: var(--bg); }
+  .bar { height: 80px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; border-bottom: 1px solid var(--rule); }
+  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
+  .brand img { width: 76px; height: 48px; object-fit: cover; }
+  .brand span { font: 700 32px/1 var(--pixel); letter-spacing: .02em; }
+  .tabs { display: flex; gap: 8px; height: 100%; }
+  .tabs a { display: flex; align-items: center; padding: 0 14px; height: 100%; color: var(--soft); text-decoration: none; font-size: 17px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs a:hover { color: var(--fg); }
+  .tabs a.on { color: var(--fg); font-weight: 600; border-bottom-color: var(--fg); }
+  .right { display: flex; justify-content: flex-end; align-items: center; gap: 40px; }
+  .status { display: flex; align-items: center; gap: 10px; font-size: 16px; color: var(--soft); }
+  .status i { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .status.live i { animation: blink 2s infinite; }
+  @keyframes blink { 50% { opacity: .35; } }
+  .follow { display: flex; align-items: center; gap: 12px; padding: 9px 20px; border: 1.5px solid var(--fg); border-radius: 4px; text-decoration: none; font-size: 16px; white-space: nowrap; transition: background .15s, color .15s; }
+  .follow:hover { background: var(--fg); color: var(--bg); }
+  .follow svg { width: 20px; height: 20px; fill: currentColor; }
 
-  nav { position: fixed; top: 0; inset-inline: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center;
-        padding: 18px clamp(20px, 4vw, 48px); background: linear-gradient(#000 40%, transparent); }
-  .wordmark { font-weight: 700; letter-spacing: .3em; font-size: 14px; text-decoration: none; }
-  .navlinks { display: flex; gap: 28px; font-size: 13px; }
-  .navlinks a { color: var(--dim); text-decoration: none; }
-  .navlinks a:hover { color: var(--fg); }
+  /* ---------- hero ---------- */
+  .hero { position: relative; display: grid; grid-template-columns: minmax(360px, 34%) 1fr; height: clamp(560px, calc(100vh - 80px), 700px); border-bottom: 1px solid var(--rule); }
+  .intro { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 24px 0 40px; }
+  .biglogo { width: min(410px, 100%); aspect-ratio: 1.6; object-fit: cover; }
+  h1 { font: 700 clamp(72px, 7.4vw, 110px)/1 var(--pixel); letter-spacing: .02em; margin-top: 18px; }
+  .tagline { margin-top: 22px; font-size: 16px; letter-spacing: .3em; text-transform: uppercase; }
+  .lede { margin-top: 18px; font-size: 21px; color: var(--soft); }
+  .stats { display: flex; margin-top: 38px; }
+  .stats > div { padding: 0 40px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .stats > div + div { border-left: 1px solid #666; }
+  .stats b { font: 600 25px/1 var(--mono); }
+  .stats span { font-size: 16px; color: var(--soft); letter-spacing: .04em; }
 
-  .wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
-  section { padding: clamp(72px, 12vw, 140px) 0; border-top: 1px dashed var(--line); }
-  .tag { font-size: 12px; color: var(--dim); letter-spacing: .25em; text-transform: uppercase; margin-bottom: 18px; }
-  .tag::before { content: "+== "; color: var(--faint); }
-  h2 { font-size: clamp(26px, 4vw, 40px); font-weight: 600; letter-spacing: -.01em; line-height: 1.15; max-width: 18ch; }
+  .webpanel { position: relative; overflow: hidden; margin-left: -140px; margin-right: calc(-1 * var(--gutter)); background: var(--bg); }
+  .webpanel canvas { position: absolute; inset: 0; width: 100%; height: 100%;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 22%); mask-image: linear-gradient(to right, transparent 0, #000 22%); }
+  #nodes { position: absolute; inset: 0; }
+  .node { position: absolute; left: 0; top: 0; text-decoration: none; will-change: transform; }
+  .node .dot { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--fg); }
+  .node .av { position: absolute; width: var(--av); height: var(--av); left: calc(var(--av) / -2 - 7px); top: calc(var(--av) * -1 - 4px); }
+  .node .handle { position: absolute; top: calc(var(--av) * -.5 - 4px); left: calc(var(--av) / 2 + 2px); transform: translateY(-50%); white-space: nowrap;
+    font-size: 20px; text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1.5px;
+    text-shadow: 0 0 3px #000, 0 0 6px #000, 0 0 10px #000; }
+  .node.flip .handle { left: auto; right: calc(var(--av) / 2 + 16px); }
+  a.node:hover .handle { background: var(--fg); color: var(--bg); text-shadow: none; }
+  .node.fresh .av::after { content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid var(--fg); animation: ping 1.8s ease-out infinite; }
+  @keyframes ping { from { transform: scale(1); opacity: .8; } to { transform: scale(1.6); opacity: 0; } }
+  .node.enter { animation: enter .7s ease-out both; }
+  @keyframes enter { from { opacity: 0; } to { opacity: 1; } }
 
-  /* hero */
-  .hero { min-height: 100svh; display: grid; place-items: center; text-align: center; padding: 100px 20px 60px; border: 0; position: relative; }
-  .logo { width: min(440px, 78vw); aspect-ratio: 1; object-fit: cover; mix-blend-mode: screen; animation: breathe 5s ease-in-out infinite; }
-  @keyframes breathe { 50% { transform: scale(1.025); filter: brightness(1.15); } }
-  h1 { font-size: clamp(64px, 14vw, 168px); font-weight: 800; letter-spacing: .12em; line-height: .9; margin: 4px 0 14px; padding-left: .12em; }
-  .tagline { color: var(--dim); letter-spacing: .3em; text-transform: uppercase; font-size: clamp(11px, 1.6vw, 14px); }
-  .pitch { max-width: 46ch; margin: 28px auto 0; font-size: clamp(15px, 1.8vw, 18px); }
-  .ctas { display: flex; gap: 14px; justify-content: center; margin-top: 34px; flex-wrap: wrap; }
-  .btn { display: inline-block; padding: 13px 22px; border: 1px solid var(--fg); text-decoration: none; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; transition: .15s; }
-  .btn.solid { background: var(--fg); color: var(--bg); }
-  .btn:hover { background: var(--fg); color: var(--bg); }
-  .btn.solid:hover { background: transparent; color: var(--fg); }
-  .scroll { position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); color: var(--faint); font-size: 12px; animation: drip 2s infinite; }
-  @keyframes drip { 50% { transform: translate(-50%, 6px); color: var(--dim); } }
+  .av { display: grid; place-items: center; border: 2px solid var(--fg); border-radius: 50%; background: var(--bg); }
+  .av svg { width: 62%; height: 62%; shape-rendering: crispEdges; fill: var(--fg); }
 
-  /* counter */
-  .stats { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 48px; }
-  .stats.has-fuel { grid-template-columns: 2fr 1fr 1fr 1.3fr; }
-  .stat { background: var(--bg); padding: 28px; }
-  .stat .v .unit { font-size: .42em; color: var(--dim); margin-left: .2em; }
-  .stat .s a { color: var(--dim); }
-  .stat .s a:hover { color: var(--fg); }
-  .stat .k { font-size: 12px; color: var(--dim); letter-spacing: .2em; text-transform: uppercase; }
-  .stat .v { font-size: clamp(34px, 5vw, 56px); font-weight: 700; letter-spacing: .02em; margin-top: 6px; font-variant-numeric: tabular-nums; }
-  .stat.big .v { font-size: clamp(56px, 9vw, 112px); line-height: 1; }
-  .stat .s { font-size: 12px; color: var(--dim); margin-top: 6px; }
+  .controls { position: absolute; top: 22px; right: var(--gutter); z-index: 3; display: flex; align-items: center; gap: 24px; }
+  .range { display: flex; padding: 3px; border: 1px solid #555; border-radius: 5px; background: #000; }
+  .range button { padding: 4px 16px; font-size: 14px; border-radius: 3px; color: var(--soft); }
+  .range button.on { background: var(--fg); color: var(--bg); font-weight: 600; }
+  .fs svg { display: block; width: 24px; height: 24px; stroke: var(--fg); stroke-width: 2; fill: none; }
+  .webnote { position: absolute; left: 50%; bottom: 22px; z-index: 3; transform: translateX(-50%); max-width: calc(100% - 32px); width: max-content; text-align: center; font-size: 13px; color: var(--dim); background: #000; padding: 4px 12px; border: 1px solid var(--line); }
+  .webpanel:fullscreen { margin: 0; }
+  .webpanel:fullscreen .controls { right: 24px; }
 
-  /* spread map */
-  .map { position: relative; margin-top: 48px; border: 1px solid var(--line); height: clamp(340px, 52vw, 540px); }
-  .map canvas { width: 100%; height: 100%; display: block; }
-  .legend { position: absolute; left: 16px; bottom: 14px; display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--dim); }
-  .legend b { color: var(--fg); font-weight: 600; }
+  /* ---------- replies ---------- */
+  .replies { padding: 30px 0 60px; scroll-margin-top: 80px; }
+  .rhead { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
+  h2 { font: 700 32px/1.2 var(--sans); letter-spacing: -.01em; }
+  .link { font-size: 16px; text-decoration: underline; text-underline-offset: 4px; }
+  #list { list-style: none; }
+  #list li { display: grid; grid-template-columns: 52px minmax(150px, 230px) 1fr auto 28px; align-items: center; gap: 0 22px; padding: 11px 0 11px 2px; border-bottom: 1px solid var(--rule); }
+  #list .av { width: 52px; height: 52px; }
+  #list .who { font: 700 22px/1.2 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #list .txt { font-size: 18px; color: var(--soft); }
+  #list .ago { font-size: 17px; color: var(--soft); white-space: nowrap; padding-right: 28px; }
+  #list .out svg { display: block; width: 22px; height: 22px; stroke: var(--fg); stroke-width: 1.8; fill: none; }
+  #list .out[aria-disabled] { opacity: .3; pointer-events: none; }
+  .emptylist { padding: 26px 0; color: var(--dim); border-bottom: 1px solid var(--rule); }
 
-  /* feed */
-  .feed { margin-top: 48px; border: 1px solid var(--line); }
-  .feedhead { display: flex; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--dim); letter-spacing: .1em; }
-  .live::before { content: "● "; animation: blink 1.4s steps(2) infinite; }
-  @keyframes blink { 50% { opacity: .2; } }
-  .entry { display: grid; grid-template-columns: 92px 1fr auto; gap: 18px; padding: 16px 18px; border-bottom: 1px dashed var(--line); align-items: baseline; }
-  .entry:last-child { border-bottom: 0; }
-  .entry .t { color: var(--dim); font-size: 12px; }
-  .entry .topic { color: var(--dim); font-size: 12px; margin-bottom: 4px; }
-  .entry .topic::before { content: "host // "; color: var(--faint); }
-  .entry a { color: var(--dim); font-size: 12px; text-decoration: none; white-space: nowrap; }
-  .entry a:hover { color: var(--fg); }
-  .entry.new { animation: infect 1.6s ease-out; }
-  @keyframes infect { from { background: #fff; color: #000; } to { background: transparent; } }
-  .emptyfeed { padding: 48px 18px; text-align: center; color: var(--dim); }
+  /* ---------- how it works ---------- */
+  .how { padding: 70px 0 90px; border-top: 1px solid var(--rule); scroll-margin-top: 80px; }
+  .how .sub { margin-top: 8px; color: var(--soft); font-size: 17px; }
+  .cycle { display: grid; grid-template-columns: repeat(4, 1fr); margin-top: 36px; border: 1px solid var(--rule); }
+  .step { padding: 26px 24px 30px; }
+  .step + .step { border-left: 1px solid var(--rule); }
+  .step .n { font: 400 14px var(--pixel); color: var(--dim); }
+  .step h3 { margin: 10px 0 10px; font: 700 22px var(--pixel); letter-spacing: .02em; }
+  .step p { color: var(--soft); font-size: 15px; }
+  .notes { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 24px; }
+  .note { padding: 22px 24px; border: 1px solid var(--rule); color: var(--soft); font-size: 15px; }
+  .note b { display: block; margin-bottom: 6px; color: var(--fg); font: 700 20px var(--sans); }
+  .fuel { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px 28px; font-size: 14px; color: var(--fg); }
+  .fuel span { color: var(--dim); }
 
-  /* lifecycle */
-  .cycle { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 48px; }
-  .step { background: var(--bg); padding: 28px 24px 32px; }
-  .step .n { color: var(--faint); font-size: 12px; }
-  .step h3 { font-size: 18px; letter-spacing: .18em; margin: 14px 0 10px; }
-  .step p { color: var(--dim); font-size: 14px; }
-  .note { margin-top: 28px; color: var(--dim); font-size: 14px; max-width: 70ch; }
-  .note b { color: var(--fg); font-weight: 600; }
+  footer { border-top: 1px solid var(--rule); padding: 26px 0 40px; font-size: 13px; color: var(--dim); }
+  footer .wrap { display: flex; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
 
-  footer { border-top: 1px dashed var(--line); padding: 40px 0 56px; color: var(--dim); font-size: 12px; }
-  footer .wrap { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
-
-  @media (max-width: 760px) {
-    .navlinks a:not(.x) { display: none; }
-    .stats, .stats.has-fuel { grid-template-columns: 1fr 1fr; }
-    .stat.big { grid-column: 1 / -1; }
-    .cycle { grid-template-columns: 1fr 1fr; }
-    .entry { grid-template-columns: 1fr; gap: 4px; }
+  /* ---------- smaller screens ---------- */
+  @media (max-width: 1180px) {
+    :root { --av: 50px; }
+    .right { gap: 20px; }
+    .stats > div { padding: 0 26px; }
+    .node .handle { font-size: 17px; }
   }
-  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  @media (max-width: 900px) {
+    :root { --av: 42px; --wrap: calc(100vw - 32px); }
+    .bar { grid-template-columns: auto 1fr auto; height: 64px; }
+    .brand img { width: 56px; height: 36px; }
+    .brand span { font-size: 24px; }
+    .tabs { justify-content: center; gap: 0; }
+    .tabs a { padding: 0 9px; font-size: 14px; }
+    .status { display: none; }
+    .follow { padding: 7px 12px; font-size: 14px; gap: 8px; }
+    .follow svg { width: 16px; height: 16px; }
+    .hero { grid-template-columns: 1fr; height: auto; }
+    .intro { padding: 30px 0 34px; }
+    .biglogo { width: min(300px, 80vw); }
+    h1 { font-size: 68px; }
+    .tagline { font-size: 12px; letter-spacing: .24em; }
+    .lede { font-size: 17px; }
+    .stats { margin-top: 26px; }
+    .stats > div { padding: 0 20px; }
+    .stats b { font-size: 21px; }
+    .stats span { font-size: 13px; }
+    .webpanel { height: 480px; margin: 0 calc(-1 * var(--gutter)); border-top: 1px solid var(--rule); }
+    .webpanel canvas { -webkit-mask-image: none; mask-image: none; }
+    .controls { right: 16px; top: 14px; }
+    .node .handle { font-size: 14px; text-underline-offset: 3px; }
+    .replies, .how { scroll-margin-top: 64px; }
+    #list li { grid-template-columns: 44px 1fr auto 22px; gap: 2px 12px; }
+    #list .av { width: 44px; height: 44px; grid-row: span 2; }
+    #list .who { font-size: 17px; }
+    #list .txt { grid-column: 2 / 5; grid-row: 2; font-size: 15px; }
+    #list .ago { font-size: 13px; padding-right: 0; }
+    #list .out svg { width: 18px; height: 18px; }
+    h2 { font-size: 26px; }
+    .cycle { grid-template-columns: 1fr 1fr; }
+    .step:nth-child(3) { border-left: 0; }
+    .step:nth-child(n+3) { border-top: 1px solid var(--rule); }
+    .notes { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    .bar { grid-template-columns: auto auto; justify-content: space-between; }
+    .tabs { display: none; }
+  }
+  @media (max-width: 520px) {
+    h1 { font-size: 58px; }
+    .stats > div { padding: 0 14px; }
+    .cycle { grid-template-columns: 1fr; }
+    .step + .step { border-left: 0; border-top: 1px solid var(--rule); }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .node.fresh .av::after, .status.live i { animation: none; } }
 </style>
 </head>
 <body>
 
-<nav>
-  <a class="wordmark" href="#top" data-name>SIMP</a>
-  <div class="navlinks">
-    <a href="#spread">spread</a>
-    <a href="#feed">feed</a>
-    <a href="#how">how it works</a>
-    <a class="x" data-x href="#" target="_blank" rel="noopener">follow on X ↗</a>
-  </div>
-</nav>
-
-<header class="hero" id="top">
-  <div>
-    <img class="logo" src="logo.webp" alt="SIMP logo: an ASCII-art heart with spider legs and fangs">
-    <h1 data-scramble data-name>SIMP</h1>
-    <div class="tagline" data-tagline>Self-Improving Meme Parasite</div>
-    <p class="pitch">A meme parasite loose on X. It finds conversations, latches on, and gets a little smarter with every host.</p>
-    <div class="ctas">
-      <a class="btn solid" data-x href="#" target="_blank" rel="noopener">Follow the parasite</a>
-      <a class="btn" href="#feed">Watch it spread</a>
+<header>
+  <div class="wrap bar">
+    <a class="brand" href="#web" aria-label="SIMP home"><img src="logo.webp" alt=""><span data-name>SIMP</span></a>
+    <nav class="tabs" aria-label="Sections">
+      <a href="#web" class="on" data-tab="web">Web</a>
+      <a href="#replies" data-tab="replies">Replies</a>
+      <a href="#how" data-tab="how">How it works</a>
+    </nav>
+    <div class="right">
+      <span class="status" id="status"><i></i><span id="status-text">Demo mode</span></span>
+      <a class="follow" id="follow" href="https://x.com" target="_blank" rel="noopener" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+        <span>Follow <b data-name>SIMP</b></span>
+      </a>
     </div>
   </div>
-  <div class="scroll">▼ feeding</div>
 </header>
 
 <main>
-  <section id="spread">
-    <div class="wrap">
-      <div class="tag">infection status</div>
-      <h2>Every reply is a new host.</h2>
-      <div class="stats" id="stats">
-        <div class="stat big"><div class="k">Hosts infected</div><div class="v" id="total">000000</div><div class="s" id="updated">waiting for first signal…</div></div>
-        <div class="stat"><div class="k">Today</div><div class="v" id="today">0</div><div class="s">new hosts</div></div>
-        <div class="stat"><div class="k">Alive</div><div class="v" id="alive">0d</div><div class="s" id="since">not hatched yet</div></div>
-        <div class="stat" id="fuelStat" hidden><div class="k">Fuel eaten</div><div class="v" id="fuel">0</div><div class="s" id="fuelSub"></div></div>
+  <section class="wrap hero" id="web">
+    <div class="intro">
+      <img class="biglogo" src="logo.webp" alt="SIMP, an ASCII heart with spider legs">
+      <h1 data-name>SIMP</h1>
+      <div class="tagline" data-tagline>Self-Improving Meme Parasite</div>
+      <p class="lede">Every reply is a new host.</p>
+      <div class="stats">
+        <div><b id="s-hosts">0</b><span>Hosts</span></div>
+        <div><b id="s-replies">0</b><span>Replies</span></div>
+        <div><b id="s-mutations">0</b><span>Mutations</span></div>
       </div>
-      <div class="map"><canvas id="map"></canvas><div class="legend" id="legend"></div></div>
+    </div>
+
+    <div class="webpanel" id="webpanel">
+      <canvas id="web-canvas" aria-hidden="true"></canvas>
+      <div id="nodes"></div>
+      <div class="controls">
+        <div class="range" role="group" aria-label="Time range">
+          <button data-range="1h">1H</button>
+          <button data-range="24h" class="on">24H</button>
+          <button data-range="all">All</button>
+        </div>
+        <button class="fs" id="fs" aria-label="Full screen">
+          <svg viewBox="0 0 24 24" id="fs-icon"><path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/></svg>
+        </button>
+      </div>
+      <div class="webnote" id="webnote" hidden></div>
     </div>
   </section>
 
-  <section id="feed">
-    <div class="wrap">
-      <div class="tag">live feed</div>
-      <h2>Latest hosts.</h2>
-      <div class="feed">
-        <div class="feedhead"><span class="live">LIVE</span><span id="feedcount">0 entries</span></div>
-        <div id="entries"><div class="emptyfeed">No hosts yet. The parasite is still hatching.</div></div>
-      </div>
+  <section class="wrap replies" id="replies">
+    <div class="rhead">
+      <h2>Latest replies</h2>
+      <button class="link" id="viewall" hidden>View all</button>
     </div>
+    <ol id="list"></ol>
   </section>
 
-  <section id="how">
+  <section class="how" id="how">
     <div class="wrap">
-      <div class="tag">life cycle</div>
-      <h2>How the parasite lives.</h2>
+      <h2>How the parasite lives</h2>
+      <p class="sub">Four stages, repeated forever.</p>
       <div class="cycle">
-        <div class="step"><div class="n">01 ·</div><h3>SCAN</h3><p>It watches X for conversations worth joining: games, AI, tech, internet culture, anything alive.</p></div>
-        <div class="step"><div class="n">02 ·</div><h3>LATCH</h3><p>It writes a reply built for that one thread. No templates, no copy-paste.</p></div>
-        <div class="step"><div class="n">03 ·</div><h3>HOST CHECK</h3><p>A human reads every reply and posts it by hand. Bad ones die here.</p></div>
-        <div class="step"><div class="n">04 ·</div><h3>MUTATE</h3><p>What lands gets kept. What flops gets dropped. Each generation is a little sharper.</p></div>
+        <div class="step"><div class="n">01</div><h3>Scan</h3><p>It watches X for conversations worth joining: games, AI, tech, internet culture, anything alive.</p></div>
+        <div class="step"><div class="n">02</div><h3>Latch</h3><p>It writes a reply built for that one thread. No templates, no copy-paste.</p></div>
+        <div class="step"><div class="n">03</div><h3>Host check</h3><p>A human reads every reply and posts it by hand. Bad ones die here.</p></div>
+        <div class="step"><div class="n">04</div><h3>Mutate</h3><p>What lands gets kept. What flops gets dropped. Each generation is a little sharper.</p></div>
       </div>
-      <p class="note"><b>It only eats what it earns.</b> Creator fees from the coin are claimed into the parasite's wallet, and every bit of fuel unlocks one more reply. No fees, no replies.</p>
-      <p class="note"><b>No spam, by design.</b> The parasite never posts on its own: a person approves every reply, there's a daily limit, and it stays away from sad, political or sensitive posts.</p>
+      <div class="notes">
+        <div class="note"><b>It only eats what it earns.</b>Creator fees from the coin are claimed into the parasite's wallet, and every bit of fuel unlocks one more reply. No fees, no replies.
+          <div class="fuel" id="fuel" hidden></div>
+        </div>
+        <div class="note"><b>No spam, by design.</b>The parasite never posts on its own. A person approves every reply, there's a daily limit, and it stays away from sad, political or sensitive posts.</div>
+      </div>
     </div>
   </section>
 </main>
@@ -185,177 +270,297 @@
 </footer>
 
 <script>
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let feed = { total: 0, today: 0, replies: [], topics: {} };
-let seenIds = new Set();
-
-/* ---------- title scramble ---------- */
-function scramble(el) {
-  if (reduced) return;
-  const final = el.textContent, glyphs = "#@%+=:;*/\\<>";
-  let frame = 0;
-  const tick = () => {
-    el.textContent = [...final].map((ch, i) => (i < frame / 3 ? ch : glyphs[(Math.random() * glyphs.length) | 0])).join("");
-    if (++frame <= final.length * 3) requestAnimationFrame(tick);
+(() => {
+  // ---------- pixel avatars (12x12, "#" = lit) ----------
+  const SPRITES = {
+    ghost:  ["....####....","..########..",".##########.",".##..##..##.",".##..##..##.",".##########.",".##########.",".##########.",".##########.",".##########.",".##.##.##.##",".#...#...#.."],
+    cat:    [".#........#.",".##......##.",".###....###.",".##########.","############","##..####..##","##..####..##","############","#####..#####",".##########.","..########..","............"],
+    alien:  ["...######...","..########..",".##########.","############","#...####...#","#....##....#","##..####..##",".##########.","..########..","...######...","....####....","............"],
+    frog:   [".###....###.","#..#....#..#","#.##....##.#",".##########.","############","############","##........##",".##########.","..########..","..##....##..",".###....###.","............"],
+    bat:    ["............","#....##....#","##..####..##","###.#..#.###","############","############",".####..####.","..##....##..","...#....#...","............","............","............"],
+    screen: ["############","#..........#","#.##....##.#","#..........#","#..#....#..#","#...####...#","#..........#","############","....####....","..########..",".#.#.#.#.#.#","############"],
+    skull:  ["...######...",".##########.","############","##..####..##","#....##....#","##..####..##","############",".####..####.","..########..","..#.#.#.#...","..########..","............"],
+    robot:  [".....##.....",".....##.....",".##########.",".#........#.",".#.##..##.#.",".#.##..##.#.",".#........#.",".#..####..#.",".##########.","...#....#...","..###..###..","............"],
+    shades: ["#..........#","##........##","############","############","#####..#####","#....##....#","##..####..##","############","####....####",".####..####.","..########..","............"],
   };
-  tick();
-  setTimeout(() => (el.textContent = feed.name || final), 1200); // always land on the real name
-}
+  const NAMES = Object.keys(SPRITES);
+  const svgCache = {};
+  function sprite(name) {
+    if (svgCache[name]) return svgCache[name];
+    const rows = SPRITES[name];
+    const top = rows.findIndex((r) => r.includes("#"));
+    const bottom = rows.length - 1 - [...rows].reverse().findIndex((r) => r.includes("#"));
+    const dy = (12 - (bottom - top + 1)) / 2 - top; // centre the sprite vertically
+    let rects = "";
+    rows.forEach((row, y) => [...row].forEach((c, x) => { if (c === "#") rects += `<rect x="${x}" y="${y + dy}" width="1.02" height="1.02"/>`; }));
+    return (svgCache[name] = `<svg viewBox="0 0 12 12" aria-hidden="true">${rects}</svg>`);
+  }
+  const hash = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+  const avatarFor = (handle) => sprite(NAMES[hash(String(handle).toLowerCase()) % NAMES.length]);
 
-/* ---------- counters ---------- */
-function countTo(el, target, pad) {
-  const start = Number(el.dataset.v || 0);
-  el.dataset.v = target;
-  const t0 = performance.now(), dur = reduced ? 0 : 900;
-  const step = (now) => {
-    const k = dur ? Math.min(1, (now - t0) / dur) : 1;
-    const n = Math.round(start + (target - start) * (1 - Math.pow(1 - k, 3)));
-    el.textContent = pad ? String(n).padStart(6, "0") : n.toLocaleString();
-    if (k < 1) requestAnimationFrame(step);
+  // ---------- data ----------
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const fmt = (n) => Number(n || 0).toLocaleString("en-US");
+  const ago = (iso) => {
+    const s = Math.max(0, (Date.now() - new Date(iso)) / 1000);
+    if (s < 60) return `${Math.floor(s)}s ago`;
+    if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+    return `${Math.floor(s / 86400)}d ago`;
   };
-  requestAnimationFrame(step);
-}
 
-const ago = (iso) => {
-  const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
-  return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
-};
-
-/* ---------- render ---------- */
-function render() {
-  document.querySelectorAll("[data-name]").forEach((el) => (el.textContent = feed.name || "SIMP"));
-  document.querySelectorAll("[data-tagline]").forEach((el) => (el.textContent = feed.tagline || "Self-Improving Meme Parasite"));
-  document.querySelectorAll("[data-x]").forEach((el) => {
-    if (feed.xHandle) el.href = `https://x.com/${feed.xHandle}`;
-    else el.style.display = "none";
+  // Shown only until the first real reply lands, and labelled "Demo mode".
+  const DEMO = [
+    ["voidwalker", "you just became part of the web.", 12],
+    ["pixelghost", "i learned that one from my last host.", 48],
+    ["bitrot", "too late. you replied.", 130],
+    ["hexbyte", "this thread tastes like 2019.", 420],
+    ["zeroctrl", "noted. mutating.", 1140],
+    ["onchaincat", "your post has been selected for research purposes.", 2640],
+    ["lunacode", "i was here before the ratio.", 7300],
+    ["nightshift", "host acquired. please remain calm.", 18000],
+  ];
+  const demoStart = Date.now();
+  const demoFeed = () => ({
+    demo: true,
+    replies: DEMO.map(([host, text, s], i) => ({ id: "demo" + i, host, text, at: new Date(demoStart - s * 1000).toISOString(), thread: null })),
   });
 
-  countTo($("total"), feed.total, true);
-  countTo($("today"), feed.today);
-  $("updated").textContent = feed.updatedAt ? `last signal ${ago(feed.updatedAt)}` : "waiting for first signal…";
-  if (feed.firstAt) {
-    const days = Math.max(1, Math.ceil((Date.now() - new Date(feed.firstAt)) / 86400000));
-    $("alive").textContent = `${days}d`;
-    $("since").textContent = `since ${new Date(feed.firstAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`;
+  let feed = null, range = "24h", showAll = false, autoRange = true;
+
+  async function load() {
+    let data = null;
+    try {
+      const r = await fetch(`feed.json?t=${Date.now()}`, { cache: "no-store" });
+      if (r.ok) data = await r.json();
+    } catch {}
+    const forceDemo = new URLSearchParams(location.search).has("demo");
+    const real = !forceDemo && data && Array.isArray(data.replies) && data.replies.length > 0;
+    feed = { ...(data || {}), ...(real ? { demo: false } : demoFeed()) };
+    render();
   }
 
-  const f = feed.fuel;
-  $("fuelStat").hidden = !f;
-  $("stats").classList.toggle("has-fuel", Boolean(f));
-  if (f) {
-    $("fuel").innerHTML = `${Number(f.claimedSol).toFixed(2)}<span class="unit">SOL</span>`;
-    $("fuelSub").innerHTML = `${f.repliesLeft} replies left · <a href="https://solscan.io/account/${esc(f.wallet)}" target="_blank" rel="noopener">wallet ↗</a>`;
+  function render() {
+    const name = feed.name || "SIMP";
+    document.querySelectorAll("[data-name]").forEach((el) => (el.textContent = name));
+    if (feed.tagline) document.querySelectorAll("[data-tagline]").forEach((el) => (el.textContent = feed.tagline));
+    const follow = $("follow");
+    if (feed.xHandle) { follow.href = `https://x.com/${encodeURIComponent(feed.xHandle)}`; follow.hidden = false; }
+
+    // Stats are always the real numbers, even while the web shows the demo.
+    $("s-hosts").textContent = fmt(feed.hosts);
+    $("s-replies").textContent = fmt(feed.total);
+    $("s-mutations").textContent = fmt(feed.mutations);
+
+    $("status").classList.toggle("live", !feed.demo);
+    $("status-text").textContent = feed.demo ? "Demo mode" : "Live";
+
+    if (autoRange && !feed.demo && inRange(feed.replies, "24h").length === 0) setRange("all", false);
+    renderList();
+    placeNodes();
+    renderFuel();
   }
 
-  const topics = Object.entries(feed.topics || {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
-  $("legend").innerHTML = topics.map(([t, n]) => `<span>${esc(t)} <b>${n}</b></span>`).join("");
+  const WINDOWS = { "1h": 3600e3, "24h": 86400e3, all: Infinity };
+  const inRange = (replies, r) => replies.filter((x) => Date.now() - new Date(x.at) <= WINDOWS[r]);
 
-  const list = feed.replies || [];
-  $("feedcount").textContent = `${list.length} entr${list.length === 1 ? "y" : "ies"}`;
-  if (list.length) {
-    const firstLoad = seenIds.size === 0;
-    $("entries").innerHTML = list.map((r) => `
-      <div class="entry ${!firstLoad && !seenIds.has(r.id) ? "new" : ""}">
-        <div class="t">${esc(ago(r.at))}</div>
-        <div><div class="topic">${esc(r.topic)}</div><div>${esc(r.text)}</div></div>
-        <a href="${esc(r.thread)}" target="_blank" rel="noopener">view thread ↗</a>
-      </div>`).join("");
-    list.forEach((r) => seenIds.add(r.id));
-  }
-  buildGraph();
-}
-
-async function load() {
-  try {
-    const res = await fetch(`feed.json?t=${Date.now()}`, { cache: "no-store" });
-    if (res.ok) feed = await res.json();
-  } catch { /* offline or no feed yet: keep the last state */ }
-  render();
-}
-
-/* ---------- spread map: each host is a node, each new host branches off an older one ---------- */
-const canvas = $("map"), ctx = canvas.getContext("2d");
-let nodes = [], W = 0, H = 0, pulseT = 0;
-
-function hash(str) { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967295; }
-
-function buildGraph() {
-  const list = [...(feed.replies || [])].reverse(); // oldest first
-  const topics = Object.keys(feed.topics || {});
-  nodes = [{ x: 0.5, y: 0.5, parent: -1, label: "patient zero", root: true }];
-  list.forEach((r, i) => {
-    const ti = Math.max(0, topics.indexOf(r.topic));
-    const sector = (ti / Math.max(1, topics.length)) * Math.PI * 2;
-    const ring = 0.12 + 0.34 * Math.sqrt((i + 1) / Math.max(1, list.length));
-    const ang = sector + (hash(r.id) - 0.5) * (Math.PI * 2 / Math.max(1, topics.length)) * 0.9;
-    // parent: closest earlier node in the same topic, else patient zero
-    let parent = 0, best = Infinity;
-    const x = 0.5 + Math.cos(ang) * ring * 0.9, y = 0.5 + Math.sin(ang) * ring;
-    nodes.forEach((n, j) => { const d = (n.x - x) ** 2 + (n.y - y) ** 2; if (n.topic === r.topic && d < best) { best = d; parent = j; } });
-    nodes.push({ x, y, parent, topic: r.topic, born: i });
-  });
-  pulseT = 0;
-}
-
-function resize() {
-  const dpr = Math.min(2, devicePixelRatio || 1);
-  W = canvas.clientWidth; H = canvas.clientHeight;
-  canvas.width = W * dpr; canvas.height = H * dpr;
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-}
-
-function draw(now) {
-  ctx.clearRect(0, 0, W, H);
-  const P = (n) => [n.x * W, n.y * H];
-  ctx.font = "13px ui-monospace, Menlo, Consolas, monospace";
-  ctx.textAlign = "center"; ctx.textBaseline = "middle";
-
-  // edges (dashed, like the logo)
-  ctx.setLineDash([4, 5]);
-  nodes.forEach((n, i) => {
-    if (n.parent < 0) return;
-    const [x1, y1] = P(nodes[n.parent]), [x2, y2] = P(n);
-    const newest = i === nodes.length - 1;
-    ctx.strokeStyle = newest ? "rgba(255,255,255,.55)" : "rgba(255,255,255,.14)";
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-  });
-  ctx.setLineDash([]);
-
-  // pulse travelling to the newest host
-  if (nodes.length > 1 && !reduced) {
-    pulseT = (pulseT + 0.008) % 1;
-    const n = nodes.at(-1), [x1, y1] = P(nodes[n.parent]), [x2, y2] = P(n);
-    ctx.fillStyle = "#fff";
-    ctx.beginPath(); ctx.arc(x1 + (x2 - x1) * pulseT, y1 + (y2 - y1) * pulseT, 2.2, 0, Math.PI * 2); ctx.fill();
+  function renderList() {
+    const list = $("list");
+    const rows = feed.replies.slice(0, showAll ? 60 : 3);
+    if (!rows.length) { list.innerHTML = `<li class="emptylist">No replies yet.</li>`; return; }
+    list.innerHTML = rows.map((r) => {
+      const host = r.host ? "@" + r.host : "a host";
+      const link = r.thread ? `href="${esc(r.thread)}" target="_blank" rel="noopener"` : `aria-disabled="true"`;
+      return `<li>
+        <span class="av">${avatarFor(r.host || r.id)}</span>
+        <span class="who">${esc(host)}</span>
+        <span class="txt">${esc(r.text)}</span>
+        <span class="ago" data-at="${esc(r.at)}">${ago(r.at)}</span>
+        <a class="out" ${link} aria-label="Open the thread on X"><svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v6H4V6h6"/></svg></a>
+      </li>`;
+    }).join("");
+    const va = $("viewall");
+    va.hidden = feed.replies.length <= 3;
+    va.textContent = showAll ? "Show less" : "View all";
   }
 
-  // nodes as glyphs
-  nodes.forEach((n, i) => {
-    const [x, y] = P(n);
-    if (n.root) {
-      const s = reduced ? 1 : 1 + Math.sin(now / 600) * 0.15;
-      ctx.font = `${Math.round(22 * s)}px ui-monospace, Menlo, Consolas, monospace`;
-      ctx.fillStyle = "#fff"; ctx.fillText("♥", x, y);
-      ctx.font = "11px ui-monospace, Menlo, Consolas, monospace"; ctx.fillStyle = "#8a8a8a";
-      ctx.fillText(nodes.length > 1 ? "patient zero" : "patient zero · waiting for a host", x, y + 22);
-      ctx.font = "13px ui-monospace, Menlo, Consolas, monospace";
-      return;
+  function renderFuel() {
+    const el = $("fuel"), f = feed.fuel;
+    if (!f || !f.wallet) { el.hidden = true; return; }
+    const short = `${f.wallet.slice(0, 4)}…${f.wallet.slice(-4)}`;
+    el.innerHTML = `<div><span>Fuel eaten</span> ${Number(f.claimedSol || 0).toFixed(3)} SOL</div>
+      <div><span>Replies left</span> ${fmt(f.repliesLeft)}</div>
+      <div><span>Wallet</span> <a href="https://solscan.io/account/${esc(f.wallet)}" target="_blank" rel="noopener">${esc(short)}</a></div>`;
+    el.hidden = false;
+  }
+
+  // ---------- the web ----------
+  const panel = $("webpanel"), canvas = $("web-canvas"), ctx = canvas.getContext("2d"), nodesEl = $("nodes");
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const SPOKES = 17, RINGS = 18;
+  let W = 0, H = 0, dpr = 1, cx = 0, cy = 0, sx = 1.2, maxR = 0, L = 0, R = 0;
+  // Fixed pseudo-random shape: looks hand-spun, but the same on every visit.
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const spokeA = [...Array(SPOKES)].map((_, i) => (i / SPOKES) * Math.PI * 2 + (rnd() - .5) * .22 - Math.PI / 2);
+  const ringJ = [...Array(SPOKES)].map(() => [...Array(RINGS + 1)].map(() => 1 + (rnd() - .5) * .07));
+  const ringR = (k) => maxR * Math.pow(k / RINGS, 1.28);
+
+  function point(i, k, t) {
+    i = ((i % SPOKES) + SPOKES) % SPOKES;
+    const a = spokeA[i] + Math.sin(t * .5 + i) * .004;
+    const r = ringR(k) * ringJ[i][k] * (1 + Math.sin(t * .7 + i * .8 + k * .35) * .005);
+    return [cx + Math.cos(a) * r * sx, cy + Math.sin(a) * r];
+  }
+
+  function onSpoke(i, r, t) {
+    const a = spokeA[i] + Math.sin(t * .5 + i) * .004, rr = r * (1 + Math.sin(t * .7 + i * .8) * .005);
+    return [cx + Math.cos(a) * rr * sx, cy + Math.sin(a) * rr];
+  }
+
+  function resize() {
+    const box = panel.getBoundingClientRect();
+    if (!box.width) return;
+    W = box.width; H = box.height; dpr = Math.min(2, devicePixelRatio || 1);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    const narrow = W < 700, fs = !!document.fullscreenElement;
+    sx = narrow ? 1.05 : 1.22;
+    // On wide screens the panel starts under the intro column and bleeds past the content edge,
+    // so lay the web out over the part you actually see.
+    L = fs || narrow ? 0 : 140;
+    R = fs || narrow ? 0 : Math.max(0, (innerWidth - Math.min(1360, innerWidth - 48)) / 2);
+    cx = L + (W - L - R) * .52;
+    cy = H * .49;
+    maxR = Math.hypot(Math.max(cx, W - cx) / sx, Math.max(cy, H - cy)) * 1.02;
+    slotsCache = null;
+    placeNodes();
+  }
+
+  const HEART = [".##.##.", "#######", "#######", ".#####.", "..###..", "...#..."];
+  function draw(t) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "rgba(255,255,255,.42)";
+    ctx.beginPath();
+    for (let i = 0; i < SPOKES; i++) {
+      const [x, y] = point(i, RINGS, t);
+      ctx.moveTo(cx, cy); ctx.lineTo(cx + (x - cx) * 1.5, cy + (y - cy) * 1.5);
     }
-    const flicker = reduced ? 1 : 0.55 + 0.45 * Math.abs(Math.sin(now / 900 + i * 1.7));
-    ctx.fillStyle = `rgba(255,255,255,${i === nodes.length - 1 ? 1 : flicker})`;
-    ctx.fillText(i === nodes.length - 1 ? "@" : "+", x, y);
-  });
-  requestAnimationFrame(draw);
-}
+    ctx.stroke();
+    // Capture spiral: scalloped rings that sag towards the centre between spokes.
+    for (let k = 1; k <= RINGS; k++) {
+      ctx.strokeStyle = `rgba(255,255,255,${(.5 - (k / RINGS) * .14).toFixed(3)})`;
+      ctx.beginPath();
+      for (let i = 0; i < SPOKES; i++) {
+        const [x1, y1] = point(i, k, t), [x2, y2] = point(i + 1, k, t);
+        const mx = (x1 + x2) / 2, my = (y1 + y2) / 2, sag = .09;
+        if (i === 0) ctx.moveTo(x1, y1);
+        ctx.quadraticCurveTo(mx + (cx - mx) * sag, my + (cy - my) * sag, x2, y2);
+      }
+      ctx.stroke();
+    }
+    const p = W < 700 ? 2.4 : 3.2;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(cx - 4.5 * p, cy - 4 * p, 9 * p, 8 * p);
+    ctx.fillStyle = "#fff";
+    HEART.forEach((row, y) => [...row].forEach((c, x) => { if (c === "#") ctx.fillRect(cx - 3.5 * p + x * p, cy - 3 * p + y * p, p + .3, p + .3); }));
+  }
 
-addEventListener("resize", resize);
-resize();
-requestAnimationFrame(draw);
-scramble(document.querySelector("[data-scramble]"));
-load();
-setInterval(load, 60000);
+  // Node slots laid out like the design; each one snaps to a real spoke/ring crossing.
+  const SLOTS = [[.47,.31],[.64,.65],[.25,.56],[.78,.42],[.24,.15],[.24,.77],[.68,.19],[.19,.41],[.45,.86],[.82,.78],[.37,.44],[.58,.50]]; // first ones spread out
+  const SLOTS_NARROW = [[.52,.22],[.54,.68],[.10,.40],[.56,.40],[.14,.14],[.16,.64],[.26,.88]];
+  let slotsCache = null, shown = [];
+  function slots() {
+    if (slotsCache) return slotsCache;
+    const narrow = W < 700;
+    slotsCache = (narrow ? SLOTS_NARROW : SLOTS).map(([nx, ny]) => {
+      const px = L + nx * (W - L - R), py = ny * H;
+      const dx = (px - cx) / sx, dy = py - cy;
+      const a = Math.atan2(dy, dx), r = Math.hypot(dx, dy);
+      let best = 0, bd = 9;
+      spokeA.forEach((sa, i) => { const d = Math.abs(Math.atan2(Math.sin(a - sa), Math.cos(a - sa))); if (d < bd) { bd = d; best = i; } });
+      return [best, Math.max(ringR(3), r)]; // sits exactly on that spoke's thread
+    });
+    return slotsCache;
+  }
+
+  function placeNodes() {
+    if (!feed || !W) return;
+    const seen = new Set(), hosts = [];
+    for (const r of inRange(feed.replies, range)) { const h = r.host || r.id; if (!seen.has(h)) { seen.add(h); hosts.push(r); } } // one node per host, newest first
+    const s = slots();
+    const prev = new Set(shown.map((n) => n.key));
+    shown = hosts.slice(0, s.length).map((r, i) => ({ key: r.host || r.id, r, slot: s[i] }));
+    nodesEl.innerHTML = shown.map((n, i) => {
+      const label = n.r.host ? "@" + n.r.host : "host";
+      const tag = n.r.thread ? "a" : "div";
+      const href = n.r.thread ? ` href="${esc(n.r.thread)}" target="_blank" rel="noopener"` : "";
+      const cls = ["node", i === 0 && Date.now() - new Date(n.r.at) < 600e3 ? "fresh" : "", prev.size && !prev.has(n.key) ? "enter" : ""].join(" ").trim();
+      return `<${tag} class="${cls}"${href} title="${esc(n.r.text)}"><span class="dot"></span><span class="av">${avatarFor(n.r.host || n.r.id)}</span><span class="handle">${esc(label)}</span></${tag}>`;
+    }).join("");
+    const note = $("webnote");
+    if (feed.demo) { note.textContent = "Demo preview · real hosts appear here as replies go out"; note.hidden = false; }
+    else if (!shown.length) { note.textContent = range === "1h" ? "No new hosts in the last hour" : "No new hosts in the last 24 hours"; note.hidden = false; }
+    else note.hidden = true;
+    moveNodes(reduce ? 0 : performance.now() / 1000);
+  }
+
+  function moveNodes(t) {
+    const els = nodesEl.children;
+    shown.forEach((n, i) => {
+      const [x, y] = onSpoke(n.slot[0], n.slot[1], t);
+      if (!els[i]) return;
+      els[i].style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      if (n.flip === undefined) { // label goes left of the avatar if it would run off the visible web
+        const label = els[i].querySelector(".handle");
+        n.flip = x + (label?.offsetWidth || 0) + 60 > W - R;
+        els[i].classList.toggle("flip", n.flip);
+      }
+    });
+  }
+
+  let visible = true;
+  new IntersectionObserver(([e]) => (visible = e.isIntersecting)).observe(panel);
+  function frame(ms) {
+    const t = reduce ? 0 : ms / 1000;
+    if (visible && !document.hidden && W) { draw(t); if (!reduce) moveNodes(t); }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- controls ----------
+  function setRange(r, manual = true) {
+    range = r;
+    if (manual) autoRange = false;
+    document.querySelectorAll(".range button").forEach((b) => b.classList.toggle("on", b.dataset.range === r));
+    placeNodes();
+  }
+  document.querySelectorAll(".range button").forEach((b) => b.addEventListener("click", () => setRange(b.dataset.range)));
+  $("viewall").addEventListener("click", () => { showAll = !showAll; renderList(); });
+  $("fs").addEventListener("click", () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else panel.requestFullscreen?.().catch(() => {});
+  });
+  document.addEventListener("fullscreenchange", () => {
+    $("fs-icon").innerHTML = document.fullscreenElement
+      ? '<path d="M9 3v6H3M21 9h-6V3M15 21v-6h6M3 15h6v6"/>'
+      : '<path d="M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6"/>';
+    resize();
+  });
+  if (!document.fullscreenEnabled) $("fs").hidden = true;
+
+  // Underline the tab for the section in view.
+  const tabs = document.querySelectorAll(".tabs a");
+  const spy = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) tabs.forEach((a) => a.classList.toggle("on", a.dataset.tab === e.target.id));
+  }, { rootMargin: "-45% 0px -50% 0px" });
+  ["web", "replies", "how"].forEach((id) => spy.observe($(id)));
+
+  new ResizeObserver(resize).observe(panel);
+  setInterval(() => document.querySelectorAll("#list .ago").forEach((el) => (el.textContent = ago(el.dataset.at))), 5000);
+  setInterval(load, 60000);
+  load().then(() => { resize(); requestAnimationFrame(frame); });
+})();
 </script>
 </body>
 </html>
