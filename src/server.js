@@ -108,6 +108,7 @@ app.post("/api/posts/:id/posted", (req, res) => {
   store.adjustToday("posted", +1);
   store.audit({ action: "posted", postId: post.id, author: post.author.username, text: post.finalText });
   writeFeed();
+  publishFeed();
   res.json({ ok: true });
 });
 
@@ -122,6 +123,23 @@ app.post("/api/posts/:id/not-posted", (req, res) => {
 });
 
 writeFeed();
+
+// Pushes site/feed.json to GitHub after a reply is posted, so Vercel updates the live site
+// (about a minute). Turn off with AUTO_PUBLISH_FEED=0.
+import { execFile } from "node:child_process";
+let publishing = false, publishAgain = false;
+function publishFeed() {
+  if (process.env.AUTO_PUBLISH_FEED === "0" || config.demo) return;
+  if (publishing) { publishAgain = true; return; }
+  publishing = true;
+  const git = (args) => new Promise((ok, fail) => execFile("git", args, (e, out, err) => (e ? fail(new Error(err || e.message)) : ok(out))));
+  git(["add", "site/feed.json"])
+    .then(() => git(["commit", "-m", "Update live feed", "--", "site/feed.json"]))
+    .then(() => git(["push"]))
+    .then(() => console.log("Live site: feed published."))
+    .catch((e) => { if (!/nothing to commit/.test(e.message)) console.error("Live site: publish failed:", e.message.trim().slice(0, 200)); })
+    .finally(() => { publishing = false; if (publishAgain) { publishAgain = false; publishFeed(); } });
+}
 
 app.listen(config.port, config.host, () => {
   console.log(`${config.projectName} admin panel: http://${config.host === "0.0.0.0" ? "localhost" : config.host}:${config.port}`);

@@ -71,6 +71,7 @@ async function libertaiFetch(pathname, body) {
     method: body ? "POST" : "GET",
     headers: { Authorization: `Bearer ${config.libertaiKey}`, "Content-Type": "application/json" },
     body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(60_000), // a hung request becomes an error you can redraft
   });
   if (!res.ok) throw new Error(`LibertAI ${pathname} failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
   return res.json();

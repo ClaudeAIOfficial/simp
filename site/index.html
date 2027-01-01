@@ -194,7 +194,7 @@
       <a href="#how" data-tab="how">How it works</a>
     </nav>
     <div class="right">
-      <span class="status" id="status"><i></i><span id="status-text">Demo mode</span></span>
+      <span class="status" id="status"><i></i><span id="status-text">Live</span></span>
       <a class="follow" id="follow" href="https://x.com" target="_blank" rel="noopener" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
         <span>Follow <b data-name>SIMP</b></span>
@@ -310,23 +310,6 @@
     return `${Math.floor(s / 86400)}d ago`;
   };
 
-  // Shown only until the first real reply lands, and labelled "Demo mode".
-  const DEMO = [
-    ["voidwalker", "you just became part of the web.", 12],
-    ["pixelghost", "i learned that one from my last host.", 48],
-    ["bitrot", "too late. you replied.", 130],
-    ["hexbyte", "this thread tastes like 2019.", 420],
-    ["zeroctrl", "noted. mutating.", 1140],
-    ["onchaincat", "your post has been selected for research purposes.", 2640],
-    ["lunacode", "i was here before the ratio.", 7300],
-    ["nightshift", "host acquired. please remain calm.", 18000],
-  ];
-  const demoStart = Date.now();
-  const demoFeed = () => ({
-    demo: true,
-    replies: DEMO.map(([host, text, s], i) => ({ id: "demo" + i, host, text, at: new Date(demoStart - s * 1000).toISOString(), thread: null })),
-  });
-
   let feed = null, range = "24h", showAll = false, autoRange = true;
 
   async function load() {
@@ -335,9 +318,8 @@
       const r = await fetch(`feed.json?t=${Date.now()}`, { cache: "no-store" });
       if (r.ok) data = await r.json();
     } catch {}
-    const forceDemo = new URLSearchParams(location.search).has("demo");
-    const real = !forceDemo && data && Array.isArray(data.replies) && data.replies.length > 0;
-    feed = { ...(data || {}), ...(real ? { demo: false } : demoFeed()) };
+    if (!data) { if (!feed) feed = { replies: [] }; render(); return; }
+    feed = { ...data, replies: Array.isArray(data.replies) ? data.replies : [] };
     render();
   }
 
@@ -348,15 +330,14 @@
     const follow = $("follow");
     if (feed.xHandle) { follow.href = `https://x.com/${encodeURIComponent(feed.xHandle)}`; follow.hidden = false; }
 
-    // Stats are always the real numbers, even while the web shows the demo.
     $("s-hosts").textContent = fmt(feed.hosts);
     $("s-replies").textContent = fmt(feed.total);
     $("s-mutations").textContent = fmt(feed.mutations);
 
-    $("status").classList.toggle("live", !feed.demo);
-    $("status-text").textContent = feed.demo ? "Demo mode" : "Live";
+    $("status").classList.add("live");
+    $("status-text").textContent = "Live";
 
-    if (autoRange && !feed.demo && inRange(feed.replies, "24h").length === 0) setRange("all", false);
+    if (autoRange && inRange(feed.replies, "24h").length === 0) setRange("all", false);
     renderList();
     placeNodes();
     renderFuel();
@@ -500,7 +481,7 @@
       return `<${tag} class="${cls}"${href} title="${esc(n.r.text)}"><span class="dot"></span><span class="av">${avatarFor(n.r.host || n.r.id)}</span><span class="handle">${esc(label)}</span></${tag}>`;
     }).join("");
     const note = $("webnote");
-    if (feed.demo) { note.textContent = "Demo preview · real hosts appear here as replies go out"; note.hidden = false; }
+    if (!feed.replies.length) { note.textContent = "Waiting for the first host…"; note.hidden = false; }
     else if (!shown.length) { note.textContent = range === "1h" ? "No new hosts in the last hour" : "No new hosts in the last 24 hours"; note.hidden = false; }
     else note.hidden = true;
     moveNodes(reduce ? 0 : performance.now() / 1000);
@@ -558,7 +539,7 @@
 
   new ResizeObserver(resize).observe(panel);
   setInterval(() => document.querySelectorAll("#list .ago").forEach((el) => (el.textContent = ago(el.dataset.at))), 5000);
-  setInterval(load, 60000);
+  setInterval(load, 10000); // new hosts show up within seconds of the feed updating
   load().then(() => { resize(); requestAnimationFrame(frame); });
 })();
 </script>

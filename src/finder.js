@@ -18,12 +18,14 @@ export async function findPosts({ perSearch = config.postsPerSearch } = {}) {
   try {
     let added = 0;
     let skippedByFilter = 0;
+    let note;
     const queries = config.demo ? ["demo"] : config.searchQueries;
 
     for (const query of queries) {
       const budgetLeft = config.maxReadsPerDay - store.today().postReads;
       if (budgetLeft < 10) {
-        return { added, skippedByFilter, note: "Daily X read budget reached (MAX_POST_READS_PER_DAY)." };
+        note = "Daily X read budget reached (MAX_POST_READS_PER_DAY).";
+        break;
       }
       const { posts, userCount } = config.demo
         ? demoSearch()
@@ -41,8 +43,8 @@ export async function findPosts({ perSearch = config.postsPerSearch } = {}) {
         added++;
       }
     }
-    await draftPending();
-    return { added, skippedByFilter };
+    await draftPending(); // also retries drafts left over from before
+    return { added, skippedByFilter, note };
   } finally {
     running = false;
   }

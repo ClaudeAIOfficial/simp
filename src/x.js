@@ -7,6 +7,7 @@ export async function searchRecent(query, maxResults) {
   const url = new URL("https://api.x.com/2/tweets/search/recent");
   url.searchParams.set("query", `${query} -is:retweet -is:reply lang:en`);
   url.searchParams.set("max_results", String(Math.min(100, Math.max(10, maxResults))));
+  url.searchParams.set("sort_order", "relevancy"); // popular posts first, so fewer reads are wasted on posts with no likes
   url.searchParams.set("tweet.fields", "created_at,public_metrics,author_id,possibly_sensitive");
   url.searchParams.set("expansions", "author_id");
   url.searchParams.set("user.fields", "username,name,protected");
