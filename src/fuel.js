@@ -91,7 +91,7 @@ export function fuelStatus() {
     claims: ledger.claims.slice(-10).reverse(),
     lastCheckAt: ledger.lastCheckAt,
     lastError: ledger.lastError,
-    claimEveryMinutes: config.claimEveryMinutes,
+    claimEverySeconds: config.claimEverySeconds,
   };
 }
 
@@ -175,8 +175,10 @@ export async function inspectClaimTx(tx, wallet, connection) {
         throw new Error(`Refused: token instruction ${op} (transfer/approve/authority change) in a claim.`);
       }
     } else if (program === ASSOCIATED_TOKEN_PROGRAM_ID.toBase58()) {
+      // Create / create-idempotent only. Pump's claim creates a WSOL account for its own fee vault,
+      // which can only cost rent; the simulation below refuses any claim that leaves you with less SOL.
       if (data.length > 0 && data[0] > 1) throw new Error("Refused: unexpected associated-token instruction.");
-      if (!acct(2).equals(wallet)) throw new Error("Refused: creates a token account for someone else.");
+      if (!acct(0).equals(wallet)) throw new Error("Refused: an associated-token instruction with an unexpected payer.");
     }
   }
 
@@ -247,7 +249,7 @@ export async function claimFees({
   if (!signer) throw new Error("No SOLANA_PRIVATE_KEY set, so auto-claim is off.");
   if (claiming) return { skipped: "A claim is already running." };
   claiming = true;
-  ledger.lastCheckAt = new Date().toISOString();
+  ledger.lastCheckAt = new Date().toISOString(); // saved with the next claim or error
   try {
     const wallet = signer.publicKey;
 
@@ -262,8 +264,10 @@ export async function claimFees({
     await inspectClaimTx(tx, wallet, connection);
     const expected = await simulateGain(tx, wallet, connection);
     if (expected < config.minClaimSol) {
-      ledger.lastError = null;
-      saveLedger();
+      if (ledger.lastError) {
+        ledger.lastError = null;
+        saveLedger();
+      }
       return { skipped: `Only ${expected.toFixed(6)} SOL to claim (minimum ${config.minClaimSol}).` };
     }
 
@@ -287,8 +291,10 @@ export async function claimFees({
   }
 }
 
+// Checks for fees every CLAIM_EVERY_SECONDS. A check with nothing to claim sends no transaction
+// and costs nothing. On errors (e.g. rate limits) it waits longer, up to a minute, then speeds back up.
 export function startClaimLoop(log = console) {
-  if (!fuelEnabled() || config.claimEveryMinutes <= 0) return;
+  if (!fuelEnabled() || config.claimEverySeconds <= 0) return;
   let signer;
   try {
     signer = loadSigner();
@@ -300,11 +306,25 @@ export function startClaimLoop(log = console) {
     log.log("Fuel: no SOLANA_PRIVATE_KEY, so fees won't be claimed automatically.");
     return;
   }
-  const run = () =>
-    claimFees({ signer })
-      .then((r) => log.log(`Fuel: ${r.claimed ? `claimed ${r.claimed.toFixed(6)} SOL (${r.signature})` : r.skipped}`))
-      .catch((e) => log.error(`Fuel: ${e.message}`));
-  setTimeout(run, 10_000);
-  setInterval(run, config.claimEveryMinutes * 60_000);
-  log.log(`Fuel: auto-claiming creator fees every ${config.claimEveryMinutes} minutes.`);
+  const base = config.claimEverySeconds * 1000;
+  let delay = base;
+  let lastMessage = "";
+  const say = (fn, msg) => {
+    if (msg !== lastMessage) fn(`Fuel: ${msg}`); // don't repeat the same line every second
+    lastMessage = msg;
+  };
+  const tick = async () => {
+    try {
+      const r = await claimFees({ signer });
+      if (r.claimed) say(log.log, `claimed ${r.claimed.toFixed(6)} SOL (https://solscan.io/tx/${r.signature})`);
+      else say(log.log, "watching for fees…");
+      delay = base;
+    } catch (e) {
+      say(log.error, e.message);
+      delay = Math.min(60_000, Math.max(delay * 2, 2000));
+    }
+    setTimeout(tick, delay);
+  };
+  setTimeout(tick, 3000);
+  log.log(`Fuel: checking for creator fees every ${config.claimEverySeconds}s.`);
 }

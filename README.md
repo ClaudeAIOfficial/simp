@@ -25,7 +25,7 @@ copy .env.example .env
 Then open `.env` and fill in:
 
 - `X_BEARER_TOKEN`: from developer.x.com under your app's Keys and tokens. Search is billed per result on X's pay-per-use plan (about $0.005 per post).
-- Claude: run `ant auth login` once (or set `ANTHROPIC_API_KEY` in `.env`). Install the ant CLI from https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+- AI for drafts: set `LIBERTAI_API_KEY` (LibertAI, open models), or for Claude set `ANTHROPIC_API_KEY` (or run `ant auth login`).
 - `ADMIN_PASSWORD`: any password. The panel asks for it (any username works).
 
 ```powershell
@@ -58,7 +58,9 @@ The `site/` folder is the public website: the logo, a live "hosts infected" coun
 
 SIMP only eats what it earns. Every `SOL_PER_REPLY` (default 0.01 SOL) of pump.fun creator fees claimed into `FUEL_WALLET` unlocks one reply you can approve. When the fuel runs out, the Approve button stops working until more fees are claimed. A reply you approve but don't post gives its fuel back. You still approve every reply yourself.
 
-**Auto-claim.** With `SOLANA_PRIVATE_KEY` set, the panel claims fees every `CLAIM_EVERY_MINUTES` (default 6 hours), or when you press **Claim now**. PumpPortal builds the claim transaction, and it is signed on your computer. The key never leaves it. Before signing, every transaction is checked, and it is refused if:
+**Auto-claim.** With `SOLANA_PRIVATE_KEY` set, the panel checks for fees every `CLAIM_EVERY_SECONDS` (default 1 second), or when you press **Claim now**. A check with nothing worth claiming sends no transaction and costs nothing. If PumpPortal or the RPC starts refusing requests, it slows down (up to once a minute) and speeds back up when they recover. A paid RPC is strongly recommended at this speed.
+
+**Redirected fees.** If you use pump.fun's fee sharing to send 100% of creator fees to `FUEL_WALLET`, put that wallet's key in `SOLANA_PRIVATE_KEY`: it's the wallet that claims. PumpPortal builds the claim transaction, and it is signed on your computer. The key never leaves it. Before signing, every transaction is checked, and it is refused if:
 
 - the fee payer isn't your wallet, or it wants extra signers
 - it uses a program other than pump.fun's, Solana's compute budget, system, token or associated-token programs

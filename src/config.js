@@ -32,7 +32,10 @@ export const config = {
   dailyReplyCap: num(process.env.DAILY_REPLY_CAP, 30),
 
   // Reply drafter
-  drafter: process.env.DRAFTER || "claude", // "claude" or "mock" (no API calls, for testing)
+  drafter: process.env.DRAFTER || (process.env.LIBERTAI_API_KEY ? "libertai" : "claude"), // "libertai", "claude" or "mock"
+  libertaiKey: process.env.LIBERTAI_API_KEY ?? "",
+  libertaiBaseUrl: process.env.LIBERTAI_BASE_URL || "https://api.libertai.io/v1",
+  libertaiModel: process.env.LIBERTAI_MODEL ?? "", // empty = first model LibertAI lists
   model: process.env.CLAUDE_MODEL || "claude-opus-5-6",
   effort: process.env.CLAUDE_EFFORT || "medium",
 
@@ -42,7 +45,7 @@ export const config = {
   fuelWallet: (process.env.FUEL_WALLET ?? "").trim(),
   solanaRpc: process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com",
   solPerReply: num(process.env.SOL_PER_REPLY, 0.01),
-  claimEveryMinutes: num(process.env.CLAIM_EVERY_MINUTES, 360), // 0 = only when you press "Claim now"
+  claimEverySeconds: num(process.env.CLAIM_EVERY_SECONDS, 1), // 0 = only when you press "Claim now"
   minClaimSol: num(process.env.MIN_CLAIM_SOL, 0.002), // don't pay network fees to claim dust
   priorityFeeSol: num(process.env.CLAIM_PRIORITY_FEE_SOL, 0.000001),
   extraAllowedPrograms: (process.env.EXTRA_ALLOWED_PROGRAMS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
