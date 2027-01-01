@@ -66,9 +66,9 @@ SIMP only eats what it earns. Every `SOL_PER_REPLY` (default 0.01 SOL) of pump.f
 - it uses a program other than pump.fun's, Solana's compute budget, system, token or associated-token programs
 - it transfers SOL out, approves a token delegate, changes an authority, or closes an account into someone else's wallet
 - the priority fee is over 0.001 SOL
-- a dry-run simulation shows the wallet losing SOL or any token balance dropping
+- a dry-run simulation shows any token balance dropping
 
-Claims smaller than `MIN_CLAIM_SOL` are skipped, so you don't pay network fees for dust. Claim history is in `data/fuel.json`.
+A claim is only signed when the dry run shows the wallet gaining at least `MIN_CLAIM_SOL`. Anything less is skipped, so you don't pay network fees for dust. Claim history is in `data/fuel.json`.
 
 **Safety.** Use a wallet that holds only the fees, not your main wallet or the coin supply. Anyone with the private key controls that wallet, so never commit `.env`, never paste the key anywhere, and keep the panel local (`HOST=127.0.0.1`).
 

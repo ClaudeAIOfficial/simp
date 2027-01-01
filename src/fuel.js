@@ -50,7 +50,6 @@ const ALLOWED_PROGRAMS = new Set([
 ]);
 
 const MAX_PRIORITY_LAMPORTS = 1_000_000; // 0.001 SOL
-const MAX_SOL_SPENT_IN_SIM = 0.0001; // fees only; anything more and we refuse
 
 // ---------- ledger ----------
 
@@ -219,9 +218,8 @@ export async function simulateGain(tx, wallet, connection) {
   });
 
   const postLamports = post[0]?.lamports ?? 0;
-  const gainSol = (postLamports - preLamports) / LAMPORTS_PER_SOL;
-  if (gainSol < -MAX_SOL_SPENT_IN_SIM) throw new Error(`Refused: the claim would cost your wallet ${(-gainSol).toFixed(6)} SOL.`);
-  return gainSol;
+  // Negative means nothing to claim (only fees). claimFees never sends unless this is >= MIN_CLAIM_SOL.
+  return (postLamports - preLamports) / LAMPORTS_PER_SOL;
 }
 
 async function waitForConfirmation(connection, signature, timeoutMs = 60_000) {
@@ -268,7 +266,7 @@ export async function claimFees({
         ledger.lastError = null;
         saveLedger();
       }
-      return { skipped: `Only ${expected.toFixed(6)} SOL to claim (minimum ${config.minClaimSol}).` };
+      return { skipped: expected > 0 ? `Only ${expected.toFixed(6)} SOL to claim (minimum ${config.minClaimSol}).` : "Nothing to claim yet." };
     }
 
     const before = await connection.getBalance(wallet, "confirmed");

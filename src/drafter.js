@@ -87,9 +87,10 @@ export function parseDraftJson(text) {
 
 async function libertaiDraft(post) {
   if (!libertaiModel) {
-    // No model picked: use the first one LibertAI lists.
+    // No model picked: use the first text model LibertAI lists (skip image, embedding and thinking models).
     const list = await libertaiFetch("/models");
-    libertaiModel = list.data?.[0]?.id;
+    const ids = (list.data ?? []).map((m) => m.id);
+    libertaiModel = ids.find((id) => !/image|bge|embed|whisper|tts|thinking/i.test(id)) ?? ids[0];
     if (!libertaiModel) throw new Error("LibertAI listed no models. Set LIBERTAI_MODEL in .env.");
     console.log(`LibertAI: using model ${libertaiModel}`);
   }

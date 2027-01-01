@@ -132,9 +132,10 @@ test("refuses a claim that would lower a token balance", async () => {
   assert.equal(conn.sent.length, 0);
 });
 
-test("refuses a claim that costs SOL", async () => {
-  const conn = fakeConnection({ gainLamports: -5_000_000 });
-  await assert.rejects(claim(buildTx([claimIx()]), conn), /cost your wallet/);
+test("a claim that would only cost fees is skipped, not sent", async () => {
+  const conn = fakeConnection({ gainLamports: -760_000 });
+  const r = await claim(buildTx([claimIx()]), conn);
+  assert.equal(r.skipped, "Nothing to claim yet.");
   assert.equal(conn.sent.length, 0);
 });
 
