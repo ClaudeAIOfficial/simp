@@ -35,6 +35,17 @@ export const config = {
   drafter: process.env.DRAFTER || "claude", // "claude" or "mock" (no API calls, for testing)
   model: process.env.CLAUDE_MODEL || "claude-opus-5-6",
   effort: process.env.CLAUDE_EFFORT || "medium",
+
+  // Fuel: claimed pump.fun creator fees decide how many replies you can approve.
+  // Leave FUEL_WALLET empty to turn fuel off (then only DAILY_REPLY_CAP applies).
+  // The private key is read only inside src/fuel.js, never stored here.
+  fuelWallet: (process.env.FUEL_WALLET ?? "").trim(),
+  solanaRpc: process.env.SOLANA_RPC_URL || "https://api.mainnet-beta.solana.com",
+  solPerReply: num(process.env.SOL_PER_REPLY, 0.01),
+  claimEveryMinutes: num(process.env.CLAIM_EVERY_MINUTES, 360), // 0 = only when you press "Claim now"
+  minClaimSol: num(process.env.MIN_CLAIM_SOL, 0.002), // don't pay network fees to claim dust
+  priorityFeeSol: num(process.env.CLAIM_PRIORITY_FEE_SOL, 0.000001),
+  extraAllowedPrograms: (process.env.EXTRA_ALLOWED_PROGRAMS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
 };
 
 // Reported X API pay-per-use rates, for the cost estimate on the panel.

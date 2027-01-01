@@ -5,6 +5,7 @@ import path from "node:path";
 import { config } from "./config.js";
 import * as store from "./store.js";
 import { postUrl } from "./x.js";
+import { fuelStatus } from "./fuel.js";
 
 const FEED_FILE = path.resolve("site", "feed.json");
 const MAX_RECENT = 60;
@@ -27,6 +28,10 @@ export function writeFeed() {
     today: posted.filter((p) => p.updatedAt?.startsWith(today)).length,
     firstAt: posted.at(-1)?.updatedAt ?? null,
     topics,
+    fuel: (() => {
+      const f = fuelStatus();
+      return f.enabled ? { wallet: f.wallet, claimedSol: f.claimedSol, repliesLeft: f.left, solPerReply: f.solPerReply } : null;
+    })(),
     replies: posted.slice(0, MAX_RECENT).map((p) => ({
       id: p.id,
       text: p.finalText,

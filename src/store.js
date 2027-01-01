@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const DATA_DIR = path.resolve("data");
+const DATA_DIR = path.resolve(process.env.DATA_DIR || "data");
 const DB_FILE = path.join(DATA_DIR, "db.json");
 const AUDIT_FILE = path.join(DATA_DIR, "audit.log");
 const MAX_SEEN = 20000;
@@ -19,6 +19,8 @@ function save() {
   fs.writeFileSync(tmp, JSON.stringify(db, null, 2));
   fs.renameSync(tmp, DB_FILE);
 }
+
+export const dataDir = DATA_DIR;
 
 export const todayKey = () => new Date().toISOString().slice(0, 10);
 

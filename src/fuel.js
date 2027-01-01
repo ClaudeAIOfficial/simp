@@ -1,0 +1,310 @@
+// Fuel: auto-claims pump.fun creator fees into FUEL_WALLET, and every SOL_PER_REPLY
+// claimed earns one reply you can approve. Replies are still approved by you, one by one.
+//
+// How a claim works:
+//   1. PumpPortal builds an unsigned claim transaction for the wallet's public key.
+//   2. We inspect it: fee payer must be the wallet, only known programs, no transfers
+//      out of the wallet, no token approvals, capped priority fee.
+//   3. We simulate it on-chain: the wallet must end up with MORE SOL, and no token balance may drop.
+//   4. Only then is it signed on this computer and sent. The private key never leaves this machine.
+import fs from "node:fs";
+import path from "node:path";
+import bs58 from "bs58";
+import {
+  ComputeBudgetProgram,
+  Connection,
+  Keypair,
+  LAMPORTS_PER_SOL,
+  PublicKey,
+  SystemProgram,
+  VersionedTransaction,
+} from "@solana/web3.js";
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ID,
+  NATIVE_MINT,
+  TOKEN_2022_PROGRAM_ID,
+  TOKEN_PROGRAM_ID,
+} from "@solana/spl-token";
+import { config } from "./config.js";
+import { dataDir } from "./store.js";
+
+const PUMPPORTAL_LOCAL_URL = "https://pumpportal.fun/api/trade-local";
+
+// Pump program (bonding curve), PumpSwap AMM, Pump Fees. If PumpPortal's transaction uses a
+// program not listed here, the claim is refused and the program ID is shown, so you can
+// check it and add it with EXTRA_ALLOWED_PROGRAMS.
+export const PUMP_PROGRAMS = [
+  "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+  "pAMMBay6oceH9fJKBRHGP5D4bD4sWpmSwMn52FMfXEA",
+  "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ",
+];
+
+const ALLOWED_PROGRAMS = new Set([
+  ...PUMP_PROGRAMS,
+  ...config.extraAllowedPrograms,
+  ComputeBudgetProgram.programId.toBase58(),
+  SystemProgram.programId.toBase58(),
+  TOKEN_PROGRAM_ID.toBase58(),
+  TOKEN_2022_PROGRAM_ID.toBase58(),
+  ASSOCIATED_TOKEN_PROGRAM_ID.toBase58(),
+]);
+
+const MAX_PRIORITY_LAMPORTS = 1_000_000; // 0.001 SOL
+const MAX_SOL_SPENT_IN_SIM = 0.0001; // fees only; anything more and we refuse
+
+// ---------- ledger ----------
+
+const LEDGER_FILE = path.join(dataDir, "fuel.json");
+const emptyLedger = () => ({ claims: [], used: 0, lastCheckAt: null, lastError: null });
+let ledger = fs.existsSync(LEDGER_FILE) ? JSON.parse(fs.readFileSync(LEDGER_FILE, "utf8")) : emptyLedger();
+
+function saveLedger() {
+  fs.mkdirSync(dataDir, { recursive: true });
+  const tmp = `${LEDGER_FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(ledger, null, 2));
+  fs.renameSync(tmp, LEDGER_FILE);
+}
+
+export const fuelEnabled = () => Boolean(config.fuelWallet);
+
+export function fuelStatus() {
+  const claimedSol = ledger.claims.reduce((sum, c) => sum + c.sol, 0);
+  const earned = Math.floor(claimedSol / config.solPerReply + 1e-9);
+  let canClaim = false;
+  let keyProblem = null;
+  try {
+    canClaim = Boolean(loadSigner());
+    if (!canClaim) keyProblem = "No SOLANA_PRIVATE_KEY set, so auto-claim is off.";
+  } catch (err) {
+    keyProblem = err.message;
+  }
+  return {
+    enabled: fuelEnabled(),
+    wallet: config.fuelWallet,
+    canClaim,
+    keyProblem,
+    solPerReply: config.solPerReply,
+    claimedSol: +claimedSol.toFixed(6),
+    earned,
+    used: ledger.used,
+    left: Math.max(0, earned - ledger.used),
+    claims: ledger.claims.slice(-10).reverse(),
+    lastCheckAt: ledger.lastCheckAt,
+    lastError: ledger.lastError,
+    claimEveryMinutes: config.claimEveryMinutes,
+  };
+}
+
+export const hasFuel = () => !fuelEnabled() || fuelStatus().left > 0;
+
+export function useFuel(delta) {
+  ledger.used = Math.max(0, ledger.used + delta);
+  saveLedger();
+}
+
+// ---------- key ----------
+
+// Accepts a base58 secret key (Phantom/Solflare export) or a JSON byte array (solana-keygen file contents).
+export function loadSigner(raw = process.env.SOLANA_PRIVATE_KEY) {
+  const secretText = (raw ?? "").trim();
+  if (!secretText) return null;
+  let secret;
+  try {
+    secret = secretText.startsWith("[") ? Uint8Array.from(JSON.parse(secretText)) : bs58.decode(secretText);
+  } catch {
+    throw new Error("SOLANA_PRIVATE_KEY is not a valid base58 key or JSON byte array.");
+  }
+  const signer = Keypair.fromSecretKey(secret);
+  if (signer.publicKey.toBase58() !== config.fuelWallet) {
+    throw new Error("SOLANA_PRIVATE_KEY does not belong to FUEL_WALLET. Refusing to use it.");
+  }
+  return signer;
+}
+
+// ---------- inspection ----------
+
+async function resolveKeys(tx, connection) {
+  const lookups = await Promise.all(
+    tx.message.addressTableLookups.map(async (l) => {
+      const { value } = await connection.getAddressLookupTable(l.accountKey);
+      if (!value) throw new Error(`Lookup table ${l.accountKey.toBase58()} not found.`);
+      return value;
+    }),
+  );
+  return tx.message.getAccountKeys({ addressLookupTableAccounts: lookups });
+}
+
+// Throws with a plain reason if the transaction does anything a fee claim shouldn't.
+export async function inspectClaimTx(tx, wallet, connection) {
+  const msg = tx.message;
+  const keys = await resolveKeys(tx, connection);
+  const key = (i) => keys.get(i);
+
+  if (!key(0).equals(wallet)) throw new Error("Refused: the fee payer is not your wallet.");
+  if (msg.header.numRequiredSignatures !== 1) throw new Error("Refused: the transaction wants extra signers.");
+
+  let unitLimit = 200_000 * msg.compiledInstructions.length;
+  let microLamports = 0;
+
+  for (const ix of msg.compiledInstructions) {
+    const program = key(ix.programIdIndex).toBase58();
+    if (!ALLOWED_PROGRAMS.has(program)) {
+      throw new Error(`Refused: unknown program ${program}. Check it, then add it to EXTRA_ALLOWED_PROGRAMS if it's legit.`);
+    }
+    const data = Buffer.from(ix.data);
+    const acct = (i) => key(ix.accountKeyIndexes[i]);
+
+    if (program === ComputeBudgetProgram.programId.toBase58()) {
+      if (data[0] === 2) unitLimit = data.readUInt32LE(1);
+      if (data[0] === 3) microLamports = Number(data.readBigUInt64LE(1));
+    } else if (program === SystemProgram.programId.toBase58()) {
+      // Only account creation (rent) is fine. Transfers, assign and allocate are not.
+      const op = data.readUInt32LE(0);
+      if (op !== 0 && op !== 3) throw new Error(`Refused: System instruction ${op} (transfer/assign/allocate) in a claim.`);
+      if (acct(1).equals(wallet)) throw new Error("Refused: the transaction tries to re-create your wallet account.");
+    } else if (program === TOKEN_PROGRAM_ID.toBase58() || program === TOKEN_2022_PROGRAM_ID.toBase58()) {
+      const op = data[0];
+      if (op === 9) {
+        // CloseAccount: the SOL must come back to your wallet (unwrapping WSOL).
+        if (!acct(1).equals(wallet)) throw new Error("Refused: a token account would be closed into someone else's wallet.");
+      } else if (op === 1) {
+        if (!acct(2).equals(wallet)) throw new Error("Refused: creates a token account owned by someone else.");
+      } else if (op === 16 || op === 18) {
+        if (!new PublicKey(data.subarray(1, 33)).equals(wallet)) throw new Error("Refused: creates a token account owned by someone else.");
+      } else if (op !== 17) {
+        throw new Error(`Refused: token instruction ${op} (transfer/approve/authority change) in a claim.`);
+      }
+    } else if (program === ASSOCIATED_TOKEN_PROGRAM_ID.toBase58()) {
+      if (data.length > 0 && data[0] > 1) throw new Error("Refused: unexpected associated-token instruction.");
+      if (!acct(2).equals(wallet)) throw new Error("Refused: creates a token account for someone else.");
+    }
+  }
+
+  const priorityLamports = (microLamports * unitLimit) / 1_000_000;
+  if (priorityLamports > MAX_PRIORITY_LAMPORTS) {
+    throw new Error(`Refused: priority fee of ${(priorityLamports / LAMPORTS_PER_SOL).toFixed(6)} SOL is too high.`);
+  }
+}
+
+// Simulates the claim. Returns the SOL the wallet gains. Throws if any token balance would drop.
+export async function simulateGain(tx, wallet, connection) {
+  const tokenAccounts = [
+    ...(await connection.getTokenAccountsByOwner(wallet, { programId: TOKEN_PROGRAM_ID })).value,
+    ...(await connection.getTokenAccountsByOwner(wallet, { programId: TOKEN_2022_PROGRAM_ID })).value,
+  ];
+  const preLamports = await connection.getBalance(wallet, "confirmed");
+  const sim = await connection.simulateTransaction(tx, {
+    sigVerify: false,
+    replaceRecentBlockhash: true,
+    commitment: "confirmed",
+    accounts: { encoding: "base64", addresses: [wallet, ...tokenAccounts.map((a) => a.pubkey)].map(String) },
+  });
+  if (sim.value.err) {
+    const logs = (sim.value.logs ?? []).slice(-4).join(" | ");
+    throw new Error(`Claim simulation failed (often means nothing to claim): ${JSON.stringify(sim.value.err)} ${logs}`);
+  }
+  const post = sim.value.accounts ?? [];
+
+  tokenAccounts.forEach((acc, i) => {
+    const pre = Buffer.from(acc.account.data);
+    const mint = new PublicKey(pre.subarray(0, 32));
+    const preAmount = pre.readBigUInt64LE(64);
+    const after = post[i + 1];
+    const postAmount = after?.data ? Buffer.from(after.data[0], "base64").readBigUInt64LE(64) : 0n;
+    if (postAmount < preAmount && !mint.equals(NATIVE_MINT)) {
+      throw new Error(`Refused: the claim would reduce your ${mint.toBase58()} token balance.`);
+    }
+  });
+
+  const postLamports = post[0]?.lamports ?? 0;
+  const gainSol = (postLamports - preLamports) / LAMPORTS_PER_SOL;
+  if (gainSol < -MAX_SOL_SPENT_IN_SIM) throw new Error(`Refused: the claim would cost your wallet ${(-gainSol).toFixed(6)} SOL.`);
+  return gainSol;
+}
+
+async function waitForConfirmation(connection, signature, timeoutMs = 60_000) {
+  const start = Date.now();
+  while (Date.now() - start < timeoutMs) {
+    const { value } = await connection.getSignatureStatuses([signature]);
+    const status = value[0];
+    if (status?.err) throw new Error(`Claim failed on-chain: ${JSON.stringify(status.err)}`);
+    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return;
+    await new Promise((r) => setTimeout(r, 1500));
+  }
+  throw new Error(`Claim not confirmed within ${timeoutMs / 1000}s. Check https://solscan.io/tx/${signature}`);
+}
+
+// ---------- claim ----------
+
+let claiming = false;
+
+export async function claimFees({
+  connection = new Connection(config.solanaRpc, "confirmed"),
+  fetchImpl = fetch,
+  signer = loadSigner(),
+} = {}) {
+  if (!fuelEnabled()) throw new Error("Fuel is off: set FUEL_WALLET in .env.");
+  if (!signer) throw new Error("No SOLANA_PRIVATE_KEY set, so auto-claim is off.");
+  if (claiming) return { skipped: "A claim is already running." };
+  claiming = true;
+  ledger.lastCheckAt = new Date().toISOString();
+  try {
+    const wallet = signer.publicKey;
+
+    const res = await fetchImpl(PUMPPORTAL_LOCAL_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ publicKey: wallet.toBase58(), action: "collectCreatorFee", priorityFee: config.priorityFeeSol }),
+    });
+    if (!res.ok) throw new Error(`PumpPortal answered ${res.status} ${res.statusText} (often means nothing to claim).`);
+    const tx = VersionedTransaction.deserialize(new Uint8Array(await res.arrayBuffer()));
+
+    await inspectClaimTx(tx, wallet, connection);
+    const expected = await simulateGain(tx, wallet, connection);
+    if (expected < config.minClaimSol) {
+      ledger.lastError = null;
+      saveLedger();
+      return { skipped: `Only ${expected.toFixed(6)} SOL to claim (minimum ${config.minClaimSol}).` };
+    }
+
+    const before = await connection.getBalance(wallet, "confirmed");
+    tx.sign([signer]);
+    const signature = await connection.sendRawTransaction(tx.serialize(), { maxRetries: 3 });
+    await waitForConfirmation(connection, signature);
+    const after = await connection.getBalance(wallet, "confirmed");
+
+    const sol = Math.max(0, (after - before) / LAMPORTS_PER_SOL);
+    ledger.claims.push({ at: new Date().toISOString(), signature, sol: +sol.toFixed(9) });
+    ledger.lastError = null;
+    saveLedger();
+    return { claimed: sol, signature, repliesLeft: fuelStatus().left };
+  } catch (err) {
+    ledger.lastError = err.message;
+    saveLedger();
+    throw err;
+  } finally {
+    claiming = false;
+  }
+}
+
+export function startClaimLoop(log = console) {
+  if (!fuelEnabled() || config.claimEveryMinutes <= 0) return;
+  let signer;
+  try {
+    signer = loadSigner();
+  } catch (err) {
+    log.error(`Fuel: ${err.message}`);
+    return;
+  }
+  if (!signer) {
+    log.log("Fuel: no SOLANA_PRIVATE_KEY, so fees won't be claimed automatically.");
+    return;
+  }
+  const run = () =>
+    claimFees({ signer })
+      .then((r) => log.log(`Fuel: ${r.claimed ? `claimed ${r.claimed.toFixed(6)} SOL (${r.signature})` : r.skipped}`))
+      .catch((e) => log.error(`Fuel: ${e.message}`));
+  setTimeout(run, 10_000);
+  setInterval(run, config.claimEveryMinutes * 60_000);
+  log.log(`Fuel: auto-claiming creator fees every ${config.claimEveryMinutes} minutes.`);
+}

@@ -56,6 +56,7 @@
   <div class="bar">
     <div class="brand" id="brand">…</div>
     <div class="stats" id="stats"></div>
+    <button id="claim" hidden>Claim now</button>
     <button class="primary" id="find">Find posts</button>
   </div>
 </header>
@@ -115,10 +116,16 @@ async function load() {
     <span>posted <b>${t.posted}</b>/${t.cap} today</span>
     <span>X reads <b>${t.postReads}</b>/${t.readBudget}</span>
     <span>est. X cost <b>$${t.estCost.toFixed(2)}</b></span>
-    <span>topics <b>${esc(s.queries.join(", "))}</b></span>`;
+    <span>topics <b>${esc(s.queries.join(", "))}</b></span>
+    ${s.fuel.enabled ? `<span>fuel <b>${s.fuel.left}</b> replies left · ${s.fuel.claimedSol} SOL claimed</span>` : ""}`;
+  $("claim").hidden = !s.fuel.enabled;
+  $("claim").disabled = !s.fuel.canClaim;
   const notes = [];
   if (s.demo) notes.push("Demo mode: sample posts, no X API calls. Add X_BEARER_TOKEN to .env to search for real posts.");
   if (s.drafter === "mock") notes.push("Mock drafter: canned replies, no Claude calls. Remove DRAFTER=mock to use Claude.");
+  if (s.fuel.enabled && s.fuel.keyProblem) notes.push(`Fuel: ${s.fuel.keyProblem}`);
+  if (s.fuel.enabled && s.fuel.lastError) notes.push(`Last fee claim failed: ${s.fuel.lastError}`);
+  if (s.fuel.enabled && s.fuel.left === 0) notes.push(`Out of fuel. Each ${s.fuel.solPerReply} SOL of claimed creator fees unlocks one reply.`);
   $("notices").innerHTML = notes.map((n) => `<div class="notice">${esc(n)}</div>`).join("");
   $("queue").innerHTML = s.queue.length ? s.queue.map(card).join("") : `<div class="empty">Queue is empty. Press “Find posts”.</div>`;
   document.querySelectorAll("textarea").forEach((ta) => { ta.addEventListener("input", () => updateCount(ta)); updateCount(ta); });
@@ -156,6 +163,17 @@ document.addEventListener("click", async (e) => {
     if (win) win.close();
     toast(err.message);
   }
+  await load();
+});
+
+$("claim").addEventListener("click", async () => {
+  const b = $("claim");
+  b.disabled = true; b.textContent = "Claiming…";
+  try {
+    const r = await api("/api/fuel/claim", {});
+    toast(r.claimed ? `Claimed ${r.claimed.toFixed(4)} SOL. ${r.repliesLeft} replies left.` : r.skipped);
+  } catch (err) { toast(err.message); }
+  b.textContent = "Claim now";
   await load();
 });
 

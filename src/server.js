@@ -6,6 +6,7 @@ import * as store from "./store.js";
 import { findPosts, draftOne } from "./finder.js";
 import { postUrl, replyIntentUrl } from "./x.js";
 import { writeFeed } from "./site-feed.js";
+import { claimFees, fuelStatus, hasFuel, startClaimLoop, useFuel } from "./fuel.js";
 
 const app = express();
 app.use(express.json());
@@ -41,6 +42,7 @@ app.get("/api/state", (req, res) => {
       estCost: +(u.postReads * X_COST.perPostRead + u.userReads * X_COST.perUserRead).toFixed(2),
     },
     queries: config.demo ? ["demo data"] : config.searchQueries,
+    fuel: fuelStatus(),
     log: store.readAudit(20),
   });
 });
@@ -48,6 +50,16 @@ app.get("/api/state", (req, res) => {
 app.post("/api/find", async (req, res) => {
   try {
     res.json(await findPosts());
+  } catch (err) {
+    res.status(502).json({ error: err.message });
+  }
+});
+
+app.post("/api/fuel/claim", async (req, res) => {
+  try {
+    const result = await claimFees();
+    writeFeed();
+    res.json(result);
   } catch (err) {
     res.status(502).json({ error: err.message });
   }
@@ -77,9 +89,13 @@ app.post("/api/posts/:id/approve", (req, res) => {
   if (u.posted + u.opened >= config.dailyReplyCap) {
     return res.status(429).json({ error: `Daily cap of ${config.dailyReplyCap} replies reached.` });
   }
+  if (!hasFuel()) {
+    return res.status(429).json({ error: "Out of fuel: no replies left until more creator fees are claimed." });
+  }
   const edited = text !== post.draft;
   store.updatePost(post.id, { status: "opened", finalText: text });
   store.adjustToday("opened", +1);
+  useFuel(+1);
   store.audit({ action: "approved", postId: post.id, author: post.author.username, text, editedByHuman: edited });
   res.json({ intentUrl: replyIntentUrl(post.id, text) });
 });
@@ -100,6 +116,7 @@ app.post("/api/posts/:id/not-posted", (req, res) => {
   if (!post || post.status !== "opened") return res.status(400).json({ error: "Nothing to undo." });
   store.updatePost(post.id, { status: "ready" });
   store.adjustToday("opened", -1);
+  useFuel(-1); // give the fuel back
   store.audit({ action: "not_posted", postId: post.id, author: post.author.username });
   res.json({ ok: true });
 });
@@ -113,6 +130,8 @@ app.listen(config.port, config.host, () => {
   if (config.drafter === "mock") console.log("Mock drafter: no Claude API calls.");
   if (!config.adminPassword) console.log("No ADMIN_PASSWORD set: anyone on this machine can open the panel.");
 });
+
+startClaimLoop();
 
 if (config.findEveryMinutes > 0) {
   setInterval(() => findPosts().catch((e) => console.error("Scheduled find failed:", e.message)), config.findEveryMinutes * 60_000);

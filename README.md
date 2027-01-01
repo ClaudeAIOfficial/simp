@@ -54,6 +54,24 @@ The `site/` folder is the public website: the logo, a live "hosts infected" coun
 - **Rebuild the feed by hand:** `npm run build-site`
 - **Put it online:** upload the `site/` folder to any static host (Netlify Drop, Cloudflare Pages or Vercel). To update the live site, upload the folder again after posting; the page itself refreshes its feed every minute.
 
+## Fuel: creator fees unlock replies
+
+SIMP only eats what it earns. Every `SOL_PER_REPLY` (default 0.01 SOL) of pump.fun creator fees claimed into `FUEL_WALLET` unlocks one reply you can approve. When the fuel runs out, the Approve button stops working until more fees are claimed. A reply you approve but don't post gives its fuel back. You still approve every reply yourself.
+
+**Auto-claim.** With `SOLANA_PRIVATE_KEY` set, the panel claims fees every `CLAIM_EVERY_MINUTES` (default 6 hours), or when you press **Claim now**. PumpPortal builds the claim transaction, and it is signed on your computer. The key never leaves it. Before signing, every transaction is checked, and it is refused if:
+
+- the fee payer isn't your wallet, or it wants extra signers
+- it uses a program other than pump.fun's, Solana's compute budget, system, token or associated-token programs
+- it transfers SOL out, approves a token delegate, changes an authority, or closes an account into someone else's wallet
+- the priority fee is over 0.001 SOL
+- a dry-run simulation shows the wallet losing SOL or any token balance dropping
+
+Claims smaller than `MIN_CLAIM_SOL` are skipped, so you don't pay network fees for dust. Claim history is in `data/fuel.json`.
+
+**Safety.** Use a wallet that holds only the fees, not your main wallet or the coin supply. Anyone with the private key controls that wallet, so never commit `.env`, never paste the key anywhere, and keep the panel local (`HOST=127.0.0.1`).
+
+Run the offline claimer tests (no real transactions): `npm test`
+
 ## Rules to follow on X
 
 - Label the account as automated in X settings (Account information > Automation).
