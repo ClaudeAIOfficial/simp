@@ -1,0 +1,19 @@
+{
+  "name": "sir-x",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Finds X posts, drafts replies, and lets a human approve and post each one.",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "demo": "node --env-file-if-exists=.env src/server.js --demo",
+    "build-site": "node --env-file-if-exists=.env src/site-feed.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "express": "^5.3.0"
+  }
+}

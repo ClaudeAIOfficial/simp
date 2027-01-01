@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SIMP · Self-Improving Meme Parasite</title>
+<meta name="description" content="A meme parasite loose on X. It finds conversations, latches on, and learns from every host.">
+<meta property="og:title" content="SIMP · Self-Improving Meme Parasite">
+<meta property="og:description" content="A meme parasite loose on X.">
+<meta property="og:image" content="logo.webp">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="logo.webp">
+<style>
+  :root {
+    --bg: #000; --fg: #f2f2f2; --dim: #8a8a8a; --faint: #3a3a3a; --line: #1e1e1e;
+    --mono: "JetBrains Mono", "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { background: var(--bg); color: var(--fg); font: 15px/1.6 var(--mono); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+  a { color: inherit; }
+  ::selection { background: var(--fg); color: var(--bg); }
+
+  /* scanlines */
+  body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 50;
+    background: repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px); }
+
+  nav { position: fixed; top: 0; inset-inline: 0; z-index: 10; display: flex; justify-content: space-between; align-items: center;
+        padding: 18px clamp(20px, 4vw, 48px); background: linear-gradient(#000 40%, transparent); }
+  .wordmark { font-weight: 700; letter-spacing: .3em; font-size: 14px; text-decoration: none; }
+  .navlinks { display: flex; gap: 28px; font-size: 13px; }
+  .navlinks a { color: var(--dim); text-decoration: none; }
+  .navlinks a:hover { color: var(--fg); }
+
+  .wrap { width: min(1120px, 100% - 40px); margin-inline: auto; }
+  section { padding: clamp(72px, 12vw, 140px) 0; border-top: 1px dashed var(--line); }
+  .tag { font-size: 12px; color: var(--dim); letter-spacing: .25em; text-transform: uppercase; margin-bottom: 18px; }
+  .tag::before { content: "+== "; color: var(--faint); }
+  h2 { font-size: clamp(26px, 4vw, 40px); font-weight: 600; letter-spacing: -.01em; line-height: 1.15; max-width: 18ch; }
+
+  /* hero */
+  .hero { min-height: 100svh; display: grid; place-items: center; text-align: center; padding: 100px 20px 60px; border: 0; position: relative; }
+  .logo { width: min(440px, 78vw); aspect-ratio: 1; object-fit: cover; mix-blend-mode: screen; animation: breathe 5s ease-in-out infinite; }
+  @keyframes breathe { 50% { transform: scale(1.025); filter: brightness(1.15); } }
+  h1 { font-size: clamp(64px, 14vw, 168px); font-weight: 800; letter-spacing: .12em; line-height: .9; margin: 4px 0 14px; padding-left: .12em; }
+  .tagline { color: var(--dim); letter-spacing: .3em; text-transform: uppercase; font-size: clamp(11px, 1.6vw, 14px); }
+  .pitch { max-width: 46ch; margin: 28px auto 0; font-size: clamp(15px, 1.8vw, 18px); }
+  .ctas { display: flex; gap: 14px; justify-content: center; margin-top: 34px; flex-wrap: wrap; }
+  .btn { display: inline-block; padding: 13px 22px; border: 1px solid var(--fg); text-decoration: none; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; transition: .15s; }
+  .btn.solid { background: var(--fg); color: var(--bg); }
+  .btn:hover { background: var(--fg); color: var(--bg); }
+  .btn.solid:hover { background: transparent; color: var(--fg); }
+  .scroll { position: absolute; bottom: 26px; left: 50%; transform: translateX(-50%); color: var(--faint); font-size: 12px; animation: drip 2s infinite; }
+  @keyframes drip { 50% { transform: translate(-50%, 6px); color: var(--dim); } }
+
+  /* counter */
+  .stats { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 48px; }
+  .stat { background: var(--bg); padding: 28px; }
+  .stat .k { font-size: 12px; color: var(--dim); letter-spacing: .2em; text-transform: uppercase; }
+  .stat .v { font-size: clamp(34px, 5vw, 56px); font-weight: 700; letter-spacing: .02em; margin-top: 6px; font-variant-numeric: tabular-nums; }
+  .stat.big .v { font-size: clamp(56px, 9vw, 112px); line-height: 1; }
+  .stat .s { font-size: 12px; color: var(--dim); margin-top: 6px; }
+
+  /* spread map */
+  .map { position: relative; margin-top: 48px; border: 1px solid var(--line); height: clamp(340px, 52vw, 540px); }
+  .map canvas { width: 100%; height: 100%; display: block; }
+  .legend { position: absolute; left: 16px; bottom: 14px; display: flex; gap: 18px; flex-wrap: wrap; font-size: 12px; color: var(--dim); }
+  .legend b { color: var(--fg); font-weight: 600; }
+
+  /* feed */
+  .feed { margin-top: 48px; border: 1px solid var(--line); }
+  .feedhead { display: flex; justify-content: space-between; padding: 12px 18px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--dim); letter-spacing: .1em; }
+  .live::before { content: "● "; animation: blink 1.4s steps(2) infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .entry { display: grid; grid-template-columns: 92px 1fr auto; gap: 18px; padding: 16px 18px; border-bottom: 1px dashed var(--line); align-items: baseline; }
+  .entry:last-child { border-bottom: 0; }
+  .entry .t { color: var(--dim); font-size: 12px; }
+  .entry .topic { color: var(--dim); font-size: 12px; margin-bottom: 4px; }
+  .entry .topic::before { content: "host // "; color: var(--faint); }
+  .entry a { color: var(--dim); font-size: 12px; text-decoration: none; white-space: nowrap; }
+  .entry a:hover { color: var(--fg); }
+  .entry.new { animation: infect 1.6s ease-out; }
+  @keyframes infect { from { background: #fff; color: #000; } to { background: transparent; } }
+  .emptyfeed { padding: 48px 18px; text-align: center; color: var(--dim); }
+
+  /* lifecycle */
+  .cycle { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 48px; }
+  .step { background: var(--bg); padding: 28px 24px 32px; }
+  .step .n { color: var(--faint); font-size: 12px; }
+  .step h3 { font-size: 18px; letter-spacing: .18em; margin: 14px 0 10px; }
+  .step p { color: var(--dim); font-size: 14px; }
+  .note { margin-top: 28px; color: var(--dim); font-size: 14px; max-width: 70ch; }
+  .note b { color: var(--fg); font-weight: 600; }
+
+  footer { border-top: 1px dashed var(--line); padding: 40px 0 56px; color: var(--dim); font-size: 12px; }
+  footer .wrap { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+
+  @media (max-width: 760px) {
+    .navlinks a:not(.x) { display: none; }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stat.big { grid-column: 1 / -1; }
+    .cycle { grid-template-columns: 1fr 1fr; }
+    .entry { grid-template-columns: 1fr; gap: 4px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+
+<nav>
+  <a class="wordmark" href="#top" data-name>SIMP</a>
+  <div class="navlinks">
+    <a href="#spread">spread</a>
+    <a href="#feed">feed</a>
+    <a href="#how">how it works</a>
+    <a class="x" data-x href="#" target="_blank" rel="noopener">follow on X ↗</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div>
+    <img class="logo" src="logo.webp" alt="SIMP logo: an ASCII-art heart with spider legs and fangs">
+    <h1 data-scramble data-name>SIMP</h1>
+    <div class="tagline" data-tagline>Self-Improving Meme Parasite</div>
+    <p class="pitch">A meme parasite loose on X. It finds conversations, latches on, and gets a little smarter with every host.</p>
+    <div class="ctas">
+      <a class="btn solid" data-x href="#" target="_blank" rel="noopener">Follow the parasite</a>
+      <a class="btn" href="#feed">Watch it spread</a>
+    </div>
+  </div>
+  <div class="scroll">▼ feeding</div>
+</header>
+
+<main>
+  <section id="spread">
+    <div class="wrap">
+      <div class="tag">infection status</div>
+      <h2>Every reply is a new host.</h2>
+      <div class="stats">
+        <div class="stat big"><div class="k">Hosts infected</div><div class="v" id="total">000000</div><div class="s" id="updated">waiting for first signal…</div></div>
+        <div class="stat"><div class="k">Today</div><div class="v" id="today">0</div><div class="s">new hosts</div></div>
+        <div class="stat"><div class="k">Alive</div><div class="v" id="alive">0d</div><div class="s" id="since">not hatched yet</div></div>
+      </div>
+      <div class="map"><canvas id="map"></canvas><div class="legend" id="legend"></div></div>
+    </div>
+  </section>
+
+  <section id="feed">
+    <div class="wrap">
+      <div class="tag">live feed</div>
+      <h2>Latest hosts.</h2>
+      <div class="feed">
+        <div class="feedhead"><span class="live">LIVE</span><span id="feedcount">0 entries</span></div>
+        <div id="entries"><div class="emptyfeed">No hosts yet. The parasite is still hatching.</div></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="how">
+    <div class="wrap">
+      <div class="tag">life cycle</div>
+      <h2>How the parasite lives.</h2>
+      <div class="cycle">
+        <div class="step"><div class="n">01 ·</div><h3>SCAN</h3><p>It watches X for conversations worth joining: games, AI, tech, internet culture, anything alive.</p></div>
+        <div class="step"><div class="n">02 ·</div><h3>LATCH</h3><p>It writes a reply built for that one thread. No templates, no copy-paste.</p></div>
+        <div class="step"><div class="n">03 ·</div><h3>HOST CHECK</h3><p>A human reads every reply and posts it by hand. Bad ones die here.</p></div>
+        <div class="step"><div class="n">04 ·</div><h3>MUTATE</h3><p>What lands gets kept. What flops gets dropped. Each generation is a little sharper.</p></div>
+      </div>
+      <p class="note"><b>No spam, by design.</b> The parasite never posts on its own: a person approves every reply, there's a daily limit, and it stays away from sad, political or sensitive posts.</p>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span><span data-name>SIMP</span> · <span data-tagline>Self-Improving Meme Parasite</span></span>
+    <span>An experiment. Replies are drafted with AI and approved by a human. Not affiliated with X.</span>
+  </div>
+</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let feed = { total: 0, today: 0, replies: [], topics: {} };
+let seenIds = new Set();
+
+/* ---------- title scramble ---------- */
+function scramble(el) {
+  if (reduced) return;
+  const final = el.textContent, glyphs = "#@%+=:;*/\\<>";
+  let frame = 0;
+  const tick = () => {
+    el.textContent = [...final].map((ch, i) => (i < frame / 3 ? ch : glyphs[(Math.random() * glyphs.length) | 0])).join("");
+    if (++frame <= final.length * 3) requestAnimationFrame(tick);
+  };
+  tick();
+  setTimeout(() => (el.textContent = feed.name || final), 1200); // always land on the real name
+}
+
+/* ---------- counters ---------- */
+function countTo(el, target, pad) {
+  const start = Number(el.dataset.v || 0);
+  el.dataset.v = target;
+  const t0 = performance.now(), dur = reduced ? 0 : 900;
+  const step = (now) => {
+    const k = dur ? Math.min(1, (now - t0) / dur) : 1;
+    const n = Math.round(start + (target - start) * (1 - Math.pow(1 - k, 3)));
+    el.textContent = pad ? String(n).padStart(6, "0") : n.toLocaleString();
+    if (k < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+const ago = (iso) => {
+  const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000));
+  return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
+};
+
+/* ---------- render ---------- */
+function render() {
+  document.querySelectorAll("[data-name]").forEach((el) => (el.textContent = feed.name || "SIMP"));
+  document.querySelectorAll("[data-tagline]").forEach((el) => (el.textContent = feed.tagline || "Self-Improving Meme Parasite"));
+  document.querySelectorAll("[data-x]").forEach((el) => {
+    if (feed.xHandle) el.href = `https://x.com/${feed.xHandle}`;
+    else el.style.display = "none";
+  });
+
+  countTo($("total"), feed.total, true);
+  countTo($("today"), feed.today);
+  $("updated").textContent = feed.updatedAt ? `last signal ${ago(feed.updatedAt)}` : "waiting for first signal…";
+  if (feed.firstAt) {
+    const days = Math.max(1, Math.ceil((Date.now() - new Date(feed.firstAt)) / 86400000));
+    $("alive").textContent = `${days}d`;
+    $("since").textContent = `since ${new Date(feed.firstAt).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" })}`;
+  }
+
+  const topics = Object.entries(feed.topics || {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  $("legend").innerHTML = topics.map(([t, n]) => `<span>${esc(t)} <b>${n}</b></span>`).join("");
+
+  const list = feed.replies || [];
+  $("feedcount").textContent = `${list.length} entr${list.length === 1 ? "y" : "ies"}`;
+  if (list.length) {
+    const firstLoad = seenIds.size === 0;
+    $("entries").innerHTML = list.map((r) => `
+      <div class="entry ${!firstLoad && !seenIds.has(r.id) ? "new" : ""}">
+        <div class="t">${esc(ago(r.at))}</div>
+        <div><div class="topic">${esc(r.topic)}</div><div>${esc(r.text)}</div></div>
+        <a href="${esc(r.thread)}" target="_blank" rel="noopener">view thread ↗</a>
+      </div>`).join("");
+    list.forEach((r) => seenIds.add(r.id));
+  }
+  buildGraph();
+}
+
+async function load() {
+  try {
+    const res = await fetch(`feed.json?t=${Date.now()}`, { cache: "no-store" });
+    if (res.ok) feed = await res.json();
+  } catch { /* offline or no feed yet: keep the last state */ }
+  render();
+}
+
+/* ---------- spread map: each host is a node, each new host branches off an older one ---------- */
+const canvas = $("map"), ctx = canvas.getContext("2d");
+let nodes = [], W = 0, H = 0, pulseT = 0;
+
+function hash(str) { let h = 2166136261; for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) / 4294967295; }
+
+function buildGraph() {
+  const list = [...(feed.replies || [])].reverse(); // oldest first
+  const topics = Object.keys(feed.topics || {});
+  nodes = [{ x: 0.5, y: 0.5, parent: -1, label: "patient zero", root: true }];
+  list.forEach((r, i) => {
+    const ti = Math.max(0, topics.indexOf(r.topic));
+    const sector = (ti / Math.max(1, topics.length)) * Math.PI * 2;
+    const ring = 0.12 + 0.34 * Math.sqrt((i + 1) / Math.max(1, list.length));
+    const ang = sector + (hash(r.id) - 0.5) * (Math.PI * 2 / Math.max(1, topics.length)) * 0.9;
+    // parent: closest earlier node in the same topic, else patient zero
+    let parent = 0, best = Infinity;
+    const x = 0.5 + Math.cos(ang) * ring * 0.9, y = 0.5 + Math.sin(ang) * ring;
+    nodes.forEach((n, j) => { const d = (n.x - x) ** 2 + (n.y - y) ** 2; if (n.topic === r.topic && d < best) { best = d; parent = j; } });
+    nodes.push({ x, y, parent, topic: r.topic, born: i });
+  });
+  pulseT = 0;
+}
+
+function resize() {
+  const dpr = Math.min(2, devicePixelRatio || 1);
+  W = canvas.clientWidth; H = canvas.clientHeight;
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+
+function draw(now) {
+  ctx.clearRect(0, 0, W, H);
+  const P = (n) => [n.x * W, n.y * H];
+  ctx.font = "13px ui-monospace, Menlo, Consolas, monospace";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+
+  // edges (dashed, like the logo)
+  ctx.setLineDash([4, 5]);
+  nodes.forEach((n, i) => {
+    if (n.parent < 0) return;
+    const [x1, y1] = P(nodes[n.parent]), [x2, y2] = P(n);
+    const newest = i === nodes.length - 1;
+    ctx.strokeStyle = newest ? "rgba(255,255,255,.55)" : "rgba(255,255,255,.14)";
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  });
+  ctx.setLineDash([]);
+
+  // pulse travelling to the newest host
+  if (nodes.length > 1 && !reduced) {
+    pulseT = (pulseT + 0.008) % 1;
+    const n = nodes.at(-1), [x1, y1] = P(nodes[n.parent]), [x2, y2] = P(n);
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(x1 + (x2 - x1) * pulseT, y1 + (y2 - y1) * pulseT, 2.2, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // nodes as glyphs
+  nodes.forEach((n, i) => {
+    const [x, y] = P(n);
+    if (n.root) {
+      const s = reduced ? 1 : 1 + Math.sin(now / 600) * 0.15;
+      ctx.font = `${Math.round(22 * s)}px ui-monospace, Menlo, Consolas, monospace`;
+      ctx.fillStyle = "#fff"; ctx.fillText("♥", x, y);
+      ctx.font = "11px ui-monospace, Menlo, Consolas, monospace"; ctx.fillStyle = "#8a8a8a";
+      ctx.fillText(nodes.length > 1 ? "patient zero" : "patient zero · waiting for a host", x, y + 22);
+      ctx.font = "13px ui-monospace, Menlo, Consolas, monospace";
+      return;
+    }
+    const flicker = reduced ? 1 : 0.55 + 0.45 * Math.abs(Math.sin(now / 900 + i * 1.7));
+    ctx.fillStyle = `rgba(255,255,255,${i === nodes.length - 1 ? 1 : flicker})`;
+    ctx.fillText(i === nodes.length - 1 ? "@" : "+", x, y);
+  });
+  requestAnimationFrame(draw);
+}
+
+addEventListener("resize", resize);
+resize();
+requestAnimationFrame(draw);
+scramble(document.querySelector("[data-scramble]"));
+load();
+setInterval(load, 60000);
+</script>
+</body>
+</html>
